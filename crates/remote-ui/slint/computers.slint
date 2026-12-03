@@ -1,160 +1,97 @@
 // computers.slint — the first screen: the computers this phone paired
-// with, and adding one.
+// with, and adding one. The top level: no Back; Add and Settings in the
+// title bar.
 
 import { Theme } from "@ui-kit/theme.slint";
-import { Btn, ButtonKind, Card, IconBtn } from "@ui-kit/widgets.slint";
-import { IconSet, IconDisplay } from "@lucide";
-import { Phone, Actions, ComputerRow } from "globals.slint";
+import { Btn, ButtonKind, ListItem, Notice, ToolIcon, ViewHeader } from "@ui-kit/widgets.slint";
+import { IconSet } from "@lucide";
+import { Phone, Actions } from "globals.slint";
 import { Tr } from "tr.slint";
 
-component ComputerItem inherits Rectangle {
-    in property <ComputerRow> computer;
-    in property <int> index;
-    in property <bool> first;
-    height: 72px;
-    background: touch.pressed ? Theme.pressed : transparent;
-    animate background { duration: 100ms; }
-
-    touch := TouchArea {
-        clicked => { Actions.open-computer(root.index); }
+// Nothing paired yet: what this list is for and the one thing to do.
+component Empty inherits VerticalLayout {
+    padding: Theme.s5;
+    spacing: Theme.s3;
+    alignment: center;
+    Text {
+        text: Tr.phone-empty-title;
+        color: Theme.text;
+        font-size: Theme.font-title;
+        horizontal-alignment: center;
+        wrap: word-wrap;
     }
-    if !first: Rectangle {
-        x: 72px;
-        y: 0;
-        width: parent.width - 72px;
-        height: 1px;
-        background: Theme.hairline;
+    Text {
+        text: Tr.phone-empty-body;
+        color: Theme.text-dim;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
     }
     HorizontalLayout {
-        padding-left: Theme.s4;
-        padding-right: Theme.s1;
-        spacing: Theme.s3;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 40px;
-                height: 40px;
-                border-radius: Theme.radius-m;
-                background: Theme.raised;
-                IconDisplay {
-                    icon: IconSet.Laptop;
-                    size: 20px;
-                    stroke: Theme.accent;
-                    stroke-width: 1.75;
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            Text {
-                text: root.computer.name;
-                color: Theme.text;
-                font-size: Theme.font-large;
-                font-weight: 600;
-                overflow: elide;
-            }
-            Text {
-                text: root.computer.detail;
-                color: Theme.text-dim;
-                font-size: Theme.font-small;
-                overflow: elide;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconBtn {
-                icon: IconSet.Trash2;
-                label: Tr.phone-remove;
-                size: 44px;
-                clicked => { Actions.remove-computer(root.index); }
-            }
+        alignment: center;
+        padding-top: Theme.s3;
+        Btn {
+            text: Tr.phone-add-computer;
+            kind: ButtonKind.primary;
+            wide: true;
+            clicked => { Actions.add-computer(); }
         }
     }
 }
 
 export component ComputersPage inherits VerticalLayout {
-    padding: Theme.s5;
-    padding-top: Theme.s5;
-    spacing: Theme.s4;
-
-    Text {
-        text: Tr.phone-computers;
-        color: Theme.text;
-        font-size: Theme.font-display;
-        font-weight: 700;
-    }
-
-    if Phone.notice != "": Rectangle {
-        background: Theme.accent-soft;
-        border-radius: Theme.radius-m;
-        height: notice.preferred-height + 2 * Theme.s3;
-        notice := Text {
-            x: Theme.s4;
-            width: parent.width - 2 * Theme.s4;
-            text: Phone.notice;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            wrap: word-wrap;
-            vertical-alignment: center;
-        }
-    }
-
-    if Phone.computers.length == 0: VerticalLayout {
-        vertical-stretch: 1;
-        alignment: center;
-        spacing: Theme.s3;
-        HorizontalLayout {
+    ViewHeader {
+        title: Tr.phone-computers;
+        VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 64px;
-                height: 64px;
-                border-radius: Theme.radius-l + 4px;
-                background: Theme.raised;
-                IconDisplay {
-                    icon: IconSet.Laptop;
-                    size: 30px;
-                    stroke: Theme.accent;
-                    stroke-width: 1.75;
-                }
+            ToolIcon {
+                size: Theme.touch + Theme.s1;
+                icon: IconSet.Plus;
+                label: Tr.phone-add-computer;
+                ink: Theme.on-highlight;
+                tinted: true;
+                clicked => { Actions.add-computer(); }
             }
         }
-        Text {
-            text: Tr.phone-empty-title;
-            color: Theme.text;
-            font-size: Theme.font-title;
-            font-weight: 600;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: Tr.phone-empty-body;
-            color: Theme.text-dim;
-            font-size: Theme.font-body;
-            horizontal-alignment: center;
-            wrap: word-wrap;
+        VerticalLayout {
+            alignment: center;
+            ToolIcon {
+                size: Theme.touch + Theme.s1;
+                icon: IconSet.Settings;
+                label: Tr.phone-settings;
+                ink: Theme.on-highlight;
+                tinted: true;
+                clicked => { Actions.open-settings(); }
+            }
         }
     }
 
-    if Phone.computers.length > 0: Card {
-        height: list.preferred-height;
+    if Phone.notice != "": VerticalLayout {
+        padding: Theme.s4;
+        padding-bottom: 0;
+        Notice { body: Phone.notice; }
+    }
+
+    if Phone.computers.length == 0: Empty { vertical-stretch: 1; }
+
+    if Phone.computers.length > 0: Flickable {
+        vertical-stretch: 1;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        interactive: list.preferred-height > self.height;
         list := VerticalLayout {
-            for computer[i] in Phone.computers: ComputerItem {
-                computer: computer;
-                index: i;
-                first: i == 0;
+            alignment: start;
+            padding-top: Theme.s2;
+            for computer[i] in Phone.computers: ListItem {
+                title: computer.name;
+                subtitle: computer.detail;
+                icon: IconSet.Laptop;
+                has-icon: true;
+                drill: true;
+                clicked => { Actions.open-computer(i); }
+                // Holding a row is the way to remove a computer (D46).
+                held => { Actions.remove-computer(i); }
             }
         }
-    }
-    if Phone.computers.length > 0: Rectangle { vertical-stretch: 1; }
-
-    Btn {
-        text: Tr.phone-add-computer;
-        icon: IconSet.ScanQrCode;
-        has-icon: true;
-        kind: ButtonKind.primary;
-        tall: true;
-        horizontal-stretch: 1;
-        clicked => { Actions.add-computer(); }
     }
 }

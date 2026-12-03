@@ -1,54 +1,65 @@
-// widgets.slint — the controls both apps share. Everything reads the
-// Theme; nothing here knows which app it is in.
+// widgets.slint — the controls both apps share, after the Nokia N9's
+// (SPEC.md D40). Everything reads the Theme; nothing here knows which
+// app it is in.
 //
-// No symbol characters in text: Slint draws with the platform font and
-// has no fallback, and Roboto lacks ⌘ ⌥ ⇧ ● and friends (baucord's
-// rule). Glyphs are Lucide icons or shapes.
+// No symbol characters in text: Slint has no font fallback for them,
+// and Open Sans lacks ⌘ ⌥ ⇧ ● and friends (baucord's rule). Glyphs
+// are Lucide icons or shapes.
 
 import { Theme } from "theme.slint";
-import { IconDisplay, Icon } from "@lucide";
+import { IconDisplay, Icon, IconSet } from "@lucide";
 
-export enum ButtonKind { primary, secondary, ghost, danger }
+// `tinted` sits on the highlight (a view header's one action).
+export enum ButtonKind { primary, secondary, negative, flat, tinted }
 
-// A button: a verb, optionally with an icon before it.
+// A button: a verb, optionally with an icon before it. Primary is the
+// highlight, negative is for removing; one primary per view.
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <Icon> icon;
     in property <bool> has-icon: false;
     in property <ButtonKind> kind: ButtonKind.secondary;
     in property <bool> enabled: true;
-    // Phones get a taller target.
-    in property <bool> tall: false;
     callback clicked();
 
-    property <color> fill: kind == ButtonKind.primary ? Theme.accent
-        : kind == ButtonKind.danger ? Theme.danger-soft
-        : kind == ButtonKind.ghost ? transparent
-        : Theme.raised;
-    property <color> fill-pressed: kind == ButtonKind.primary ? Theme.accent-pressed
-        : kind == ButtonKind.danger ? #FF8A8033
-        : Theme.pressed;
-    property <color> ink: kind == ButtonKind.primary ? Theme.on-accent
-        : kind == ButtonKind.danger ? Theme.danger
-        : Theme.text;
+    property <bool> solid: kind != ButtonKind.flat && kind != ButtonKind.tinted;
+    property <brush> face: kind == ButtonKind.primary ? Theme.highlight-face
+        : kind == ButtonKind.negative ? Theme.danger-face
+        : kind == ButtonKind.tinted ? Theme.tint
+        : kind == ButtonKind.flat ? transparent
+        : Theme.raised-face;
+    property <brush> face-pressed: kind == ButtonKind.primary ? Theme.highlight-pressed-face
+        : kind == ButtonKind.negative ? Theme.danger-pressed-face
+        : kind == ButtonKind.tinted ? Theme.tint-pressed
+        : Theme.pressed-face;
+    property <color> ink: kind == ButtonKind.flat ? Theme.highlight-text : Theme.text;
 
-    min-width: row.preferred-width;
-    preferred-width: row.preferred-width;
+    /// A button in the page's content, not in a bar: as wide as the
+    /// N9's (two thirds of a phone's width).
+    in property <bool> wide: false;
+    min-width: max(row.preferred-width, Theme.desktop ? 64px : wide ? 240px : 96px);
+    preferred-width: self.min-width;
     // A button keeps its own width in a row unless asked to stretch.
     horizontal-stretch: 0;
-    height: tall ? 48px : 36px;
-    border-radius: Theme.radius-s + (tall ? 2px : 0px);
-    background: !enabled ? Theme.raised
-        : touch.pressed ? fill-pressed
-        : touch.has-hover ? fill.mix(Theme.text, 0.92)
-        : fill;
-    border-width: kind == ButtonKind.secondary ? 1px : 0px;
-    border-color: Theme.hairline;
-    opacity: enabled ? 1.0 : 0.45;
-    animate background { duration: Theme.quick; }
+    height: Theme.control;
+    border-radius: Theme.radius-button;
+    background: !enabled ? (solid ? Theme.raised : transparent)
+        : touch.pressed ? face-pressed
+        : touch.has-hover && solid ? face.brighter(0.12)
+        : face;
+    // The N9's bevel and the lip under the button.
+    border-width: solid ? 1px : 0px;
+    border-color: touch.pressed ? transparent : Theme.bevel;
+    drop-shadow-offset-y: solid && !touch.pressed ? 1px : 0px;
+    drop-shadow-blur: 2px;
+    drop-shadow-color: #000000B3;
+    opacity: enabled ? 1.0 : 0.4;
+    transform-scale: touch.pressed ? 0.96 : 1;
+    animate transform-scale { duration: Theme.quick; easing: ease-out; }
 
     accessible-role: button;
     accessible-label: text;
+    accessible-enabled: enabled;
     accessible-action-default => { if enabled { root.clicked(); } }
 
     touch := TouchArea {
@@ -59,15 +70,15 @@ export component Btn inherits Rectangle {
 
     row := HorizontalLayout {
         // Optically even: the icon side is 2 px tighter.
-        padding-left: has-icon ? (tall ? 18px : 12px) : (tall ? 20px : 14px);
-        padding-right: tall ? 20px : 14px;
+        padding-left: has-icon ? 14px : 16px;
+        padding-right: 16px;
         spacing: Theme.s2;
         alignment: center;
         if has-icon: VerticalLayout {
             alignment: center;
             IconDisplay {
                 icon: root.icon;
-                size: tall ? 20px : 16px;
+                size: Theme.desktop ? 16px : 20px;
                 stroke: root.ink;
                 stroke-width: 2;
             }
@@ -75,56 +86,290 @@ export component Btn inherits Rectangle {
         Text {
             text: root.text;
             color: root.ink;
-            font-size: tall ? Theme.font-large : Theme.font-body;
+            font-size: Theme.font-body;
             font-weight: 600;
             vertical-alignment: center;
         }
     }
 }
 
-// A square button holding one icon.
-export component IconBtn inherits Rectangle {
+// An icon in a bar: the toolbar's Back and menu, a header's action. The
+// press shows as a disc under the icon.
+export component ToolIcon inherits Rectangle {
     in property <Icon> icon;
     in property <string> label;
-    in property <bool> active: false;
     in property <bool> enabled: true;
-    in property <length> size: 40px;
+    /// Lit: what it stands for is on (the keyboard is up).
+    in property <bool> active: false;
+    in property <color> ink: Theme.text;
+    in property <length> size: Theme.toolbar;
+    /// On the highlight (a title bar): the press is a white tint.
+    in property <bool> tinted: false;
     callback clicked();
 
     width: size;
     height: size;
-    border-radius: Theme.radius-s;
-    background: active ? Theme.accent-soft
-        : touch.pressed ? Theme.pressed
-        : touch.has-hover ? Theme.raised
-        : transparent;
-    opacity: enabled ? 1.0 : 0.45;
-    animate background { duration: Theme.quick; }
+    opacity: enabled ? 1.0 : 0.35;
 
     accessible-role: button;
     accessible-label: label;
+    accessible-enabled: enabled;
     accessible-action-default => { if enabled { root.clicked(); } }
 
+    disc := Rectangle {
+        width: Theme.touch;
+        height: Theme.touch;
+        border-radius: self.width / 2;
+        background: touch.pressed ? (root.tinted ? Theme.tint-pressed : Theme.pressed)
+            : root.active ? Theme.highlight-soft
+            : touch.has-hover ? (root.tinted ? Theme.tint : Theme.raised)
+            : transparent;
+        animate background { duration: Theme.quick; }
+    }
+    IconDisplay {
+        icon: root.icon;
+        size: 24px;
+        stroke: root.active ? Theme.highlight-text : root.ink;
+        stroke-width: 2;
+    }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    IconDisplay {
-        icon: root.icon;
-        size: root.size * 0.5;
-        stroke: root.active ? Theme.accent : Theme.text;
-        stroke-width: 2;
+}
+
+// The N9's busy indicator: a turning arc. Only while it is shown does
+// it redraw, so show it with an `if`.
+export component Spinner inherits Rectangle {
+    in property <length> size: 24px;
+    in property <color> ink: Theme.text;
+    width: size;
+    height: size;
+    accessible-role: progress-indicator;
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 12 2.5 A 9.5 9.5 0 1 1 2.5 12";
+        stroke: root.ink;
+        stroke-width: 2.5px;
+        stroke-line-cap: round;
+        fill: transparent;
+        transform-rotation: mod(animation-tick() / 1ms, 900) / 900 * 360deg;
     }
 }
 
-// A surface: a group of related rows.
-export component Card inherits Rectangle {
-    background: Theme.surface;
-    border-radius: Theme.radius-l;
-    border-width: 1px;
-    border-color: Theme.hairline;
-    clip: true;
+// A page's title bar, in the highlight colour like an N9 app's. A
+// second line under the title is for the page's state. Children go on
+// the right: one action at most.
+export component ViewHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    /// A spinner on the right: the page is waiting for something.
+    in property <bool> busy: false;
+    /// A Back arrow before the title. remotouch keeps Back and the
+    /// page's actions up here, where phones have room, and not in an
+    /// N9 toolbar at the bottom (SPEC.md D46).
+    in property <bool> has-back: false;
+    /// Its accessible name, in the app's language.
+    in property <string> back-label;
+    callback back();
+    height: Theme.header;
+    background: Theme.header-face;
+    accessible-role: none;
+
+    HorizontalLayout {
+        padding-left: root.has-back ? Theme.s1 : Theme.s4;
+        padding-right: Theme.s1;
+        spacing: root.has-back ? Theme.s1 : Theme.s3;
+        if root.has-back: VerticalLayout {
+            alignment: center;
+            ToolIcon {
+                size: Theme.touch + Theme.s1;
+                icon: IconSet.ArrowLeft;
+                label: root.back-label;
+                ink: Theme.on-highlight;
+                tinted: true;
+                clicked => { root.back(); }
+            }
+        }
+        // Upright the state is a second line; on its side, where the bar
+        // is short, it follows the title.
+        if !Theme.landscape: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.on-highlight;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: AccessibleRole.text;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.on-highlight-dim;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        if Theme.landscape: HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.s3;
+            Text {
+                text: root.title;
+                color: Theme.on-highlight;
+                font-size: Theme.font-large;
+                font-weight: 600;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-role: AccessibleRole.text;
+            }
+            Text {
+                text: root.subtitle;
+                color: Theme.on-highlight-dim;
+                font-size: Theme.font-small;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+        if root.busy: VerticalLayout {
+            alignment: center;
+            padding-right: Theme.s2;
+            Spinner { ink: Theme.on-highlight; }
+        }
+        @children
+    }
+}
+
+// A row of a list: a title, a line of detail, an icon before them and,
+// for a row that opens a page, an arrow after. Holding it is a shortcut
+// (`held`), never the only way to anything.
+export component ListItem inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <Icon> icon;
+    in property <bool> has-icon: false;
+    /// It opens a page: an arrow on the right.
+    in property <bool> drill: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    callback held();
+
+    // The hold fired: the release that follows is not a tap.
+    property <bool> fired;
+
+    height: Theme.row;
+
+    accessible-role: list-item;
+    accessible-label: title;
+    accessible-description: subtitle;
+    accessible-action-default => { root.clicked(); }
+
+    Timer {
+        interval: 500ms;
+        running: touch.pressed && !root.fired;
+        triggered => {
+            root.fired = true;
+            root.held();
+        }
+    }
+    // The press, inset with round corners.
+    Rectangle {
+        x: Theme.s2;
+        width: parent.width - 2 * Theme.s2;
+        border-radius: Theme.radius-m;
+        background: touch.pressed ? Theme.highlight-soft
+            : touch.has-hover && root.enabled ? Theme.bar
+            : transparent;
+        animate background { duration: 100ms; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.fired = false;
+            }
+        }
+        clicked => {
+            if !root.fired { root.clicked(); }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: root.drill ? Theme.s2 : Theme.s4;
+        spacing: Theme.s4;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            IconDisplay {
+                icon: root.icon;
+                size: Theme.desktop ? 24px : 28px;
+                stroke: Theme.text;
+                stroke-width: 1.5;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-large;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.text-dim;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        @children
+        if root.drill: VerticalLayout {
+            alignment: center;
+            IconDisplay {
+                icon: IconSet.ChevronRight;
+                size: 24px;
+                stroke: Theme.text-faint;
+                stroke-width: 2;
+            }
+        }
+    }
+}
+
+// A group header: a quiet label on the right, a line running to it.
+export component GroupHeader inherits HorizontalLayout {
+    in property <string> text;
+    height: 40px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    spacing: Theme.s3;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Rectangle {
+            height: 1px;
+            background: Theme.rule;
+        }
+    }
+    Text {
+        text: root.text;
+        color: Theme.text-faint;
+        font-size: Theme.font-small;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+        accessible-role: none;
+    }
 }
 
 // A state light: lit when live.
@@ -136,147 +381,97 @@ export component Dot inherits Rectangle {
     background: lit ? Theme.live : Theme.text-faint;
 }
 
-// A short message at the bottom, shown while `text` is not empty. It
-// fills its parent (put it last in a window) and takes no input.
-export component Toast inherits Rectangle {
-    in property <string> text;
-    in property <length> bottom-inset: 0px;
-    property <bool> shown: text != "";
-
-    pill := Rectangle {
-        width: min(label.preferred-width + 2 * Theme.s5, root.width - 2 * Theme.s4);
-        height: 44px;
-        x: (root.width - self.width) / 2;
-        y: root.height - self.height - Theme.s5 - root.bottom-inset + (root.shown ? 0px : 12px);
-        border-radius: 22px;
-        background: Theme.raised;
-        border-width: 1px;
-        border-color: Theme.hairline-strong;
-        opacity: root.shown ? 1 : 0;
-        visible: self.opacity > 0.01;
-        animate opacity, y { duration: 200ms; easing: ease-out; }
-        label := Text {
-            text: root.text;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            font-weight: 500;
-            overflow: elide;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-}
-
-// A two-way choice, both labels visible.
-export component Segmented inherits Rectangle {
-    in property <string> first;
-    in property <string> second;
-    in-out property <bool> second-selected: false;
-    in property <bool> tall: false;
-    callback changed(bool);
-
-    height: tall ? 40px : 32px;
-    border-radius: Theme.radius-s + 2px;
-    background: Theme.raised;
-    border-width: 1px;
-    border-color: Theme.hairline;
-
-    thumb := Rectangle {
-        y: 2px;
-        height: parent.height - 4px;
-        width: (parent.width - 4px) / 2;
-        x: second-selected ? parent.width / 2 : 2px;
-        border-radius: Theme.radius-s;
-        background: Theme.pressed;
-        animate x { duration: 200ms; easing: ease-out; }
-    }
-    HorizontalLayout {
-        for label[i] in [root.first, root.second]: TouchArea {
-            clicked => {
-                root.second-selected = i == 1;
-                root.changed(root.second-selected);
-            }
-            Text {
-                text: label;
-                color: (i == 1) == root.second-selected ? Theme.text : Theme.text-dim;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-    }
-}
-
-// An on/off switch in the theme's accent. Its label is beside it, in
-// the row that holds it.
-export component Toggle inherits Rectangle {
+// An on/off switch: a rounded slot and a round knob lit from above.
+// Its label is in the row that holds it; let the whole row toggle it.
+export component Switch inherits Rectangle {
     in-out property <bool> checked;
     in property <string> label;
     callback toggled();
-    width: 52px;
+    width: 56px;
     height: 32px;
-    border-radius: 16px;
-    background: checked ? Theme.accent : Theme.pressed;
-    animate background { duration: Theme.quick; }
+    border-radius: self.height / 2;
+    background: checked ? Theme.highlight-face : Theme.pressed-face;
+    border-width: 1px;
+    border-color: #00000066;
     accessible-role: switch;
     accessible-checked: checked;
     accessible-label: label;
-    accessible-action-default => { root.checked = !root.checked; root.toggled(); }
+    accessible-action-default => { root.flip(); }
+    public function flip() {
+        root.checked = !root.checked;
+        root.toggled();
+    }
     Rectangle {
         y: 3px;
         x: root.checked ? root.width - self.width - 3px : 3px;
         width: 26px;
         height: 26px;
-        border-radius: 13px;
-        background: root.checked ? Theme.on-accent : Theme.text;
-        animate x { duration: 200ms; easing: ease-out; }
+        border-radius: self.height / 2;
+        background: @linear-gradient(180deg, #FFFFFF 0%, #D6D6D6 100%);
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000099;
+        animate x { duration: Theme.quick; easing: ease-out; }
     }
     TouchArea {
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled();
-        }
+        clicked => { root.flip(); }
     }
 }
 
 // A value between `minimum` and `maximum`, dragged along a track.
-export component Range inherits Rectangle {
+export component Slider inherits Rectangle {
     in property <float> minimum: 0;
     in property <float> maximum: 1;
     in-out property <float> value;
     in property <string> label;
+    /// A painted track instead of the plain one (a colour picker's hue
+    /// or strength): the knob shows the colour, the track all of them.
+    in property <brush> paint: transparent;
+    in property <bool> painted: false;
+    callback moved();
     callback released();
     property <float> fraction: (value - minimum) / (maximum - minimum);
-    height: 44px;
+    height: Theme.touch;
     accessible-role: slider;
     accessible-value: value;
     accessible-value-minimum: minimum;
     accessible-value-maximum: maximum;
     accessible-label: label;
-    Rectangle {
+    if !root.painted: Rectangle {
         y: (parent.height - self.height) / 2;
         height: 6px;
         border-radius: 3px;
-        background: Theme.pressed;
+        background: Theme.pressed-face;
     }
-    Rectangle {
+    if !root.painted: Rectangle {
         x: 0;
         y: (parent.height - self.height) / 2;
         width: root.fraction * root.width;
         height: 6px;
         border-radius: 3px;
-        background: Theme.accent;
+        background: Theme.highlight-face;
     }
-    Rectangle {
+    if root.painted: Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 24px;
+        border-radius: 12px;
+        background: root.paint;
+        border-width: 1px;
+        border-color: #FFFFFF26;
+    }
+    knob := Rectangle {
         width: 28px;
         height: 28px;
         border-radius: 14px;
         x: root.fraction * (root.width - self.width);
         y: (parent.height - self.height) / 2;
-        background: Theme.text;
-        border-width: 4px;
-        border-color: Theme.accent;
+        background: root.painted ? Theme.highlight : @linear-gradient(180deg, #FFFFFF 0%, #D6D6D6 100%);
+        border-width: root.painted ? 4px : touch.pressed ? 6px : 0px;
+        border-color: root.painted ? Theme.text : Theme.highlight;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000099;
+        animate border-width { duration: 100ms; }
     }
     touch := TouchArea {
         function set-from(x: length) {
@@ -285,12 +480,277 @@ export component Range inherits Rectangle {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
                 self.set-from(self.mouse-x);
+                root.moved();
             } else if event.kind == PointerEventKind.up {
                 root.released();
             }
         }
         moved => {
-            if self.pressed { self.set-from(self.mouse-x); }
+            if self.pressed {
+                self.set-from(self.mouse-x);
+                root.moved();
+            }
+        }
+    }
+}
+
+// A one-line text field. The label is above it, in its own Text.
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> label;
+    /// The field has the keyboard.
+    out property <bool> editing: input.has-focus;
+    callback accepted();
+    /// Stop editing: the keyboard goes away, the text stays.
+    public function finish() {
+        input.clear-focus();
+    }
+    height: Theme.control;
+    border-radius: Theme.radius-m;
+    background: Theme.surface;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.highlight : Theme.rule;
+    accessible-role: text-input;
+    accessible-label: label;
+    accessible-value: text;
+    TouchArea {
+        clicked => { input.focus(); }
+    }
+    input := TextInput {
+        x: Theme.s3;
+        width: parent.width - 2 * Theme.s3;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        selection-background-color: Theme.highlight-soft;
+        selection-foreground-color: Theme.text;
+        text <=> root.text;
+        accepted => {
+            self.clear-focus();
+            root.accepted();
+        }
+    }
+}
+
+// A sheet: a sub-task over the whole screen, sliding up from the bottom.
+// Its two buttons are in the bar at the top, Cancel on the left and the
+// real verb on the right; there is no Back and no toolbar.
+export component Sheet inherits Rectangle {
+    in property <string> reject-text;
+    in property <string> accept-text;
+    in property <bool> accept-enabled: true;
+    /// The phone's insets: the bar goes under the status bar, the
+    /// content stays above the home indicator.
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    callback rejected();
+    callback accepted();
+
+    property <bool> shown: false;
+    init => { self.shown = true; }
+
+    // Nothing behind a sheet takes a touch.
+    TouchArea { }
+    panel := Rectangle {
+        y: root.shown ? 0 : root.height;
+        height: root.height;
+        background: Theme.ground;
+        animate y { duration: Theme.slide; easing: ease-out; }
+        VerticalLayout {
+            Rectangle {
+                height: root.top-inset;
+                background: Theme.bar;
+            }
+            Rectangle {
+                height: Theme.header;
+                background: Theme.bar-face;
+                HorizontalLayout {
+                    padding-left: Theme.s4;
+                    padding-right: Theme.s4;
+                    alignment: space-between;
+                    VerticalLayout {
+                        alignment: center;
+                        Btn {
+                            text: root.reject-text;
+                            clicked => { root.rejected(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Btn {
+                            text: root.accept-text;
+                            kind: ButtonKind.primary;
+                            enabled: root.accept-enabled;
+                            clicked => { root.accepted(); }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                vertical-stretch: 1;
+                padding-bottom: root.bottom-inset;
+                @children
+            }
+        }
+    }
+}
+
+// A query dialog: one question that needs an answer, over a screen
+// dimmed almost to black. Title and words centred, the buttons stacked,
+// the action first. Only a button closes it.
+export component QueryDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> message;
+    in property <string> accept-text;
+    in property <string> reject-text;
+    /// The action loses something: its button is red.
+    in property <bool> negative: false;
+    in property <bool> accept-enabled: true;
+    callback accepted();
+    callback rejected();
+
+    property <length> button-width: min(320px, root.width - 2 * Theme.s5);
+    property <bool> shown: false;
+    init => { self.shown = true; }
+
+    background: Theme.scrim;
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: Theme.quick; easing: ease-out; }
+    TouchArea { }
+
+    VerticalLayout {
+        padding: Theme.s5;
+        spacing: Theme.s4;
+        alignment: center;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+        if root.message != "": Text {
+            text: root.message;
+            color: Theme.text-dim;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        @children
+        VerticalLayout {
+            padding-top: Theme.s3;
+            spacing: Theme.s3;
+            if root.accept-text != "": HorizontalLayout {
+                alignment: center;
+                Btn {
+                    width: root.button-width;
+                    text: root.accept-text;
+                    kind: root.negative ? ButtonKind.negative : ButtonKind.primary;
+                    enabled: root.accept-enabled;
+                    clicked => { root.accepted(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                Btn {
+                    width: root.button-width;
+                    text: root.reject-text;
+                    clicked => { root.rejected(); }
+                }
+            }
+        }
+    }
+}
+
+// A notice in the page: something needs the user. A bar on the left in
+// the highlight, or in red when something is broken.
+export component Notice inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <string> action;
+    in property <bool> danger: false;
+    callback act();
+
+    background: Theme.surface;
+    border-radius: Theme.radius-m;
+    height: row.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: title != "" ? title + ". " + body : body;
+    Rectangle {
+        x: 0;
+        width: 4px;
+        border-top-left-radius: Theme.radius-m;
+        border-bottom-left-radius: Theme.radius-m;
+        background: root.danger ? Theme.danger : Theme.highlight;
+    }
+    row := HorizontalLayout {
+        padding: Theme.s4;
+        padding-left: Theme.s4 + 4px;
+        spacing: Theme.s4;
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.s1;
+            horizontal-stretch: 1;
+            if root.title != "": Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            Text {
+                text: root.body;
+                color: root.title != "" ? Theme.text-dim : Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+        }
+        if root.action != "": VerticalLayout {
+            alignment: center;
+            Btn {
+                text: root.action;
+                clicked => { root.act(); }
+            }
+        }
+    }
+}
+
+// The N9's information banner: a short message at the top that goes by
+// itself, shown while `text` is not empty. It fills its parent (put it
+// last) and takes no input.
+export component InfoBanner inherits Rectangle {
+    in property <string> text;
+    in property <length> top-inset: 0px;
+    property <bool> shown: text != "";
+
+    banner := Rectangle {
+        width: min(label.preferred-width + 2 * Theme.s5, root.width - 2 * Theme.s4);
+        height: label.preferred-height + 2 * Theme.s3;
+        x: (root.width - self.width) / 2;
+        y: root.top-inset + Theme.s3 + (root.shown ? 0px : -12px);
+        border-radius: Theme.radius-m;
+        background: Theme.raised;
+        opacity: root.shown ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity, y { duration: 200ms; easing: ease-out; }
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+        label := Text {
+            x: Theme.s5;
+            width: parent.width - 2 * Theme.s5;
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
         }
     }
 }

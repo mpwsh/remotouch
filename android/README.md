@@ -26,7 +26,7 @@ Windows machine with Android Studio; adapted from baucord's.
      PC's webcam (*Advanced settings → Back camera → Webcam0*) to try
      the scanner, or use **Paste link**.
 2. **Rust targets** — from inside the repo, so they land on the pinned
-   1.95 toolchain (`rust-toolchain.toml`), not on `stable`:
+   1.96 toolchain (`rust-toolchain.toml`), not on `stable`:
    ```powershell
    cd <repo>
    rustup target add aarch64-linux-android x86_64-linux-android

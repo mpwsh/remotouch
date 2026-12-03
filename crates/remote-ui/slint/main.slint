@@ -1,32 +1,60 @@
 // main.slint — the phone app's one window: the computers, the scanner
-// and the remote, inside the safe area and above the keyboard.
+// and the remote, inside the safe area and above the keyboard. Above
+// the page the header's colour runs on under the status bar.
 
 import { Theme } from "@ui-kit/theme.slint";
 import { Phone, Actions, Page, Link, ComputerRow, KeyCap, ModKey } from "globals.slint";
 import { ComputersPage } from "computers.slint";
 import { ScannerPage } from "scanner.slint";
 import { RemotePage } from "remote.slint";
-import { SettingsSheet, PickerSheet, RemoveDialog } from "sheets.slint";
+import { AccentSheet, PickerSheet, RemoveDialog, SettingsPage } from "sheets.slint";
 import { Tr } from "tr.slint";
 
-export { Phone, Actions, Page, Link, ComputerRow, KeyCap, ModKey, Tr }
+export { Phone, Actions, Page, Link, ComputerRow, KeyCap, ModKey, Tr, Theme }
 
 export component RemoteWindow inherits Window {
     title: "remotouch";
     background: Theme.ground;
+    default-font-family: Theme.font;
     default-font-size: Theme.font-body;
     preferred-width: 390px;
     preferred-height: 844px;
+
+    init => { Theme.landscape = self.width > self.height; }
+    changed width => { Theme.landscape = self.width > self.height; }
+    changed height => { Theme.landscape = self.width > self.height; }
 
     // The larger of Slint's safe area and the host's own measure.
     property <length> inset-top: max(self.safe-area-insets.top, Phone.host-inset-top);
     property <length> inset-left: max(self.safe-area-insets.left, Phone.host-inset-left);
     property <length> inset-right: max(self.safe-area-insets.right, Phone.host-inset-right);
     // With the keyboard up, the page ends where the keyboard begins.
-    property <length> keyboard: self.virtual-keyboard-size.height > 0
+    // A turn makes the last frame stale: iOS can put the keyboard away
+    // mid-turn with a notice Slint drops, which left the landscape
+    // keyboard's frame reserving most of the upright screen. So after
+    // a turn there is no keyboard until it reports a frame again (the
+    // remote reopens its keyboard; Settings closes the name field).
+    property <bool> upright: self.height >= self.width;
+    property <bool> keyboard-current: true;
+    changed upright => { root.keyboard-current = false; }
+    changed virtual-keyboard-position => { root.keyboard-current = true; }
+    changed virtual-keyboard-size => { root.keyboard-current = true; }
+    property <length> keyboard: root.keyboard-current && self.virtual-keyboard-size.height > 0
         ? max(0px, self.height - self.virtual-keyboard-position.y)
         : 0px;
     property <length> inset-bottom: max(keyboard, max(self.safe-area-insets.bottom, Phone.host-inset-bottom));
+
+    // The remote on its side is full screen: no title bar to extend.
+    property <bool> immersive: Phone.page == Page.remote && Theme.landscape
+        && !Phone.settings-open;
+    // The header's band, the width of the screen.
+    if !root.immersive: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.inset-top + Theme.header;
+        background: Theme.header-face;
+    }
 
     Rectangle {
         x: root.inset-left;
@@ -41,12 +69,15 @@ export component RemoteWindow inherits Window {
             landscape: root.width > root.height;
             keyboard-up: root.keyboard > 0;
         }
+        if Phone.settings-open: SettingsPage { }
     }
 
-    if Phone.settings-open: SettingsSheet {
+    if Phone.accent-open: AccentSheet {
+        top-inset: root.inset-top;
         bottom-inset: root.inset-bottom;
     }
     if Phone.picker-open: PickerSheet {
+        top-inset: root.inset-top;
         bottom-inset: root.inset-bottom;
     }
     if Phone.remove-open: RemoveDialog { }

@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*"]
+# Slint's Android backend with a raw-touch listener (vendor/…/VENDORED.md).
+exclude = ["vendor"]
 # A bare `cargo build` / `cargo test` at the root builds the desktop
 # app and the libraries. The phone hosts build only with `-p ios` or
 # `-p android` for their own targets: a workspace build unifies the
@@ -85,3 +87,9 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 debug = "line-tables-only"
+
+# Slint's Android backend with one addition: every finger of every touch,
+# for two-finger scroll and right-click (SPEC.md D45). Only Android
+# builds compile it.
+[patch.crates-io]
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }

@@ -28,9 +28,28 @@
 //! the window, so a rotation reaches it even when the safe area stays
 //! put and only the status bar came or went. The numbers go to the log
 //! once per change: "safe area: top 20 … (status bar 20)".
+//!
+//! On iOS 26 and later the numbers read during a turn can still be the
+//! old orientation's, and nothing reports again when `UIKit` catches up:
+//! on its side the status bar's clock and battery then sat on the title
+//! bar and the pad. So every layout also asks again once the turn has
+//! settled (`SETTLE`, then once more), and a late change still arrives.
+//!
+//! That was not the whole story on the user's iPhone SE: on its side
+//! `UIKit` reports no status bar at all — hidden, or no height — while
+//! it plainly draws one (the app asks for the status bar everywhere,
+//! `UIViewControllerBasedStatusBarAppearance` off, where an iPhone
+//! would normally hide it on its side). A phone with no insets at the
+//! sides in landscape is a home-button iPhone, whose status bar is
+//! drawn the same height on its side as upright: so there the top keeps
+//! the status bar's height as last measured upright (20 pt on those
+//! phones, the default if the app started on its side) — D51. Phones
+//! with a notch or an island have side insets on their side and keep
+//! `UIKit`'s numbers.
 
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
+use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -57,6 +76,7 @@ define_class!(
             let window = self.window();
             relayout(window.as_deref());
             report(window.as_deref());
+            report_once_settled();
         }
 
         #[unsafe(method(layoutSubviews))]
@@ -67,6 +87,7 @@ define_class!(
             // the app's own insets, and winit's view lays itself out
             // on the same pass.
             report(self.window().as_deref());
+            report_once_settled();
         }
     }
 );
@@ -89,6 +110,10 @@ thread_local! {
     /// The safe area last reported (pt: top, left, bottom, right, as
     /// bits: compared for change, never for closeness).
     static REPORTED: Cell<Option<[u64; 4]>> = const { Cell::new(None) };
+    /// The status bar's height the last time `UIKit` reported one.
+    static STATUS_BAR: Cell<f64> = const { Cell::new(HOME_BUTTON_STATUS_BAR) };
+    /// Restarted by every layout: fires once the turn has settled.
+    static SETTLE: slint::Timer = slint::Timer::default();
     /// winit's window, for the camera preview to sit in (scanner.rs).
     static WINDOW: RefCell<Option<Retained<UIWindow>>> = const { RefCell::new(None) };
 }
@@ -97,6 +122,28 @@ thread_local! {
 pub fn window() -> Option<Retained<UIWindow>> {
     WINDOW.with_borrow(Clone::clone)
 }
+
+/// Report again once layouts stop, and once more a little later:
+/// `UIKit` can hand out the old orientation's numbers mid-turn (and the
+/// status bar can come back after the turn's last layout). Unchanged
+/// numbers stop at `report`'s check, so the extra asks cost nothing.
+fn report_once_settled() {
+    SETTLE.with(|settle| {
+        settle.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_millis(300),
+            || {
+                report(window().as_deref());
+                slint::Timer::single_shot(Duration::from_millis(700), || {
+                    report(window().as_deref());
+                });
+            },
+        );
+    });
+}
+
+/// A home-button iPhone's status bar, in points, in either orientation.
+const HOME_BUTTON_STATUS_BAR: f64 = 20.0;
 
 /// The status bar's height while the window's scene shows one, else 0.
 fn status_bar_height(window: &UIWindow) -> f64 {
@@ -114,7 +161,20 @@ fn report(window: Option<&UIWindow>) {
         return;
     };
     let insets = window.safeAreaInsets();
-    let status_bar = status_bar_height(window);
+    let measured = status_bar_height(window);
+    if measured > 0.0 {
+        STATUS_BAR.set(measured);
+    }
+    let size = window.bounds().size;
+    // On its side with nothing at the sides: a home-button iPhone,
+    // which draws its status bar even when `UIKit` says there is none.
+    let home_button_on_its_side =
+        size.width > size.height && insets.left <= 0.0 && insets.right <= 0.0;
+    let status_bar = if measured <= 0.0 && home_button_on_its_side {
+        STATUS_BAR.get()
+    } else {
+        measured
+    };
     let edges = [
         insets.top.max(status_bar),
         insets.left,
@@ -126,11 +186,12 @@ fn report(window: Option<&UIWindow>) {
         return;
     }
     log::info!(
-        "safe area: top {} left {} bottom {} right {} pt (status bar {status_bar})",
+        "safe area: top {} left {} bottom {} right {} pt (status bar {status_bar}, UIKit says {measured}, UIKit top {})",
         edges[0],
         edges[1],
         edges[2],
-        edges[3]
+        edges[3],
+        insets.top
     );
     // Points are Slint's logical pixels (its scale factor is the
     // screen's).

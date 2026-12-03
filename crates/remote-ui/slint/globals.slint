@@ -64,9 +64,31 @@ export global Phone {
     in property <[KeyCap]> typing-keys;
     /// The hidden field the keyboard types into (remote-core::live).
     in-out property <string> live-text;
+    /// The end of what was just typed, shown over the pad
+    /// (remote-core::echo). Kept while it fades out.
+    in property <string> echo-text;
+    in property <bool> echo-shown;
 
     // ── Sheets ───────────────────────────────────────────────────
     in property <bool> settings-open;
+    // What the remote shows; the settings page switches them.
+    in-out property <bool> show-clicks: true;
+    in-out property <bool> show-scroll-strip: true;
+    in-out property <bool> show-keys: true;
+    /// Where the floating keyboard button rests, as fractions of the
+    /// pad's area (keys hidden, upright).
+    in-out property <float> bubble-x: 1;
+    in-out property <float> bubble-y: 0.5;
+
+    // The accent colour (remote-core::accent): the presets, which one is
+    // chosen (-1: the person's own), and the picker's sheet.
+    in property <[color]> accent-presets;
+    in property <int> accent-index;
+    in property <bool> accent-open;
+    in-out property <float> accent-hue;
+    in-out property <float> accent-saturation;
+    /// The picked hue at full strength: the end of the strength track.
+    in property <color> accent-vivid;
     in-out property <float> pointer-speed: 1.0;
     in-out property <bool> natural-scroll: true;
     in-out property <bool> vibration: true;
@@ -93,6 +115,14 @@ export global Actions {
     callback open-computer(int);
     callback add-computer();
     callback remove-computer(int);
+    /// The keyboard bubble was dragged somewhere new.
+    callback bubble-moved();
+    callback pick-accent(int);
+    callback open-accent();
+    /// The picker moved: show the colour everywhere, not saved yet.
+    callback accent-changed();
+    callback accent-save();
+    callback accent-cancel();
     callback confirm-remove();
     callback cancel-remove();
     // Scanner
@@ -117,6 +147,10 @@ export global Actions {
     callback typing-key(int, bool);
     callback live-edited(string, string);
     callback live-accepted();
+    /// The keyboard's Backspace with nothing typed in the field.
+    callback live-backspace();
+    /// The phone's keyboard came up (typing) or went away.
+    callback typing-changed(bool);
     // Sheets
     callback open-settings();
     callback close-settings();

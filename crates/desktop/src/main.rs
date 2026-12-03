@@ -24,6 +24,14 @@ fn main() {
     // Before anything injects: the injector reads the layout table this
     // builds, and only the main thread may build it on macOS.
     inject::refresh_layout();
+    // The window's frame is ours (SPEC.md D48): set how winit makes it.
+    if let Err(e) = slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .with_winit_window_attributes_hook(platform::window_attributes)
+        .select()
+    {
+        log::warn!("window backend: {e}");
+    }
     if let Err(e) = app::run(data_dir, &settings) {
         log::error!("{e}");
         std::process::exit(1);

@@ -66,7 +66,7 @@ computer. One computer serves up to 8 phones (setting).
 ## 3. Crates
 
 One Cargo workspace, one version line (`[workspace.package] version`),
-baucord's lints, profiles and `rust-toolchain.toml` (1.95).
+baucord's lints, profiles and `rust-toolchain.toml` (1.96).
 
 | crate | what | from baucord |
 |---|---|---|
@@ -345,14 +345,24 @@ login: Windows `HKCU\…\Run`; macOS `SMAppService` login item; Linux
 
 ### 7.1 Screens
 
-1. **Computers** — saved computers with online state, last used; tap to
-   connect. **Pair a computer** opens the scanner. Settings.
+The phone app follows the Nokia N9's Swipe UI (D40) with one change
+(D46): every page has a title bar at the top in the highlight colour,
+with Back at its left and the page's actions at its right; there is no
+toolbar at the bottom and no action menu. The first page has no Back.
+Sub-tasks are sheets (Cancel left, the verb right, in the top bar);
+questions are query dialogs (title, words, stacked buttons).
+
+1. **Computers** — saved computers, last used; tap to connect, hold
+   to remove (the only way, D46). Title bar: **+** (the scanner),
+   Settings.
 2. **Scanner** — camera view, decodes the QR (§9), connects, pairs.
+   Title bar: Back.
 3. **Remote** — portrait:
 
 ```
 ┌───────────────────────────┐
-│ ● Office-Mac        ⏸  ⋯ │  name, state, pause/disconnect, menu
+│ ← Office-Mac            ⚙ │  title bar: Back, name, and Connected /
+│   Connected               │  Connecting… (spinner) / Input paused; Settings
 ├───────────────────────┬───┤
 │                       │ ▲ │
 │       touchpad        │ s │  scroll strip
@@ -360,14 +370,20 @@ login: Windows `HKCU\…\Run`; macOS `SMAppService` login item; Linux
 ├─────────┬─────────────┴───┤
 │  Left   │     Right       │  click buttons
 ├─────────┴─────────────────┤
-│ Keys F-keys Media Shortcuts Custom │  page tabs
+│ Keys F-keys Media Shortcuts Custom │  page tabs (a button row)
 │ ⏮ ⏯ ⏭ 🔉 🔊 🔇            ⌨ │  the page's keys, keyboard button
 └───────────────────────────┘
 ```
 
+**Settings** (the gear) is a page over the remote (Back returns, the connection stays); its changes
+apply at once. Under **On the remote** it can hide the click buttons,
+the scroll strip and the keys (D44).
+
 The keyboard button shows the phone's keyboard. Then the tabs go, and
 the row above the keyboard holds the computer's modifiers, the keys
-the keyboard lacks, and the button again, to hide it (D26):
+the keyboard lacks, and the button again, to hide it (D26). Turning
+the phone while typing closes the keyboard and opens it again, so it
+takes the new orientation's shape (iOS keeps the old one otherwise):
 
 ```
 │ ⌘ ⌥ Ctrl │ esc tab ← ↑ ↓ → home end … │ ⌨̸ │
@@ -375,9 +391,12 @@ the keyboard lacks, and the button again, to hide it (D26):
 │            phone keyboard             │
 ```
 
-The touchpad shrinks to fit. On its side (D23) the layout is the
-same with a wider pad; with the keyboard up there, the pad gives way
-to the keyboard until it is hidden again.
+The touchpad shrinks to fit. On its side (D23, D42) the remote is full
+screen: the pad and its click buttons take about 85 % of the width,
+and two slim columns on the right hold the page tabs (icons), Settings
+and Back, and the page's keys over the keyboard button. With the
+keyboard up there, the keys become a row over it, and what is typed
+shows in the pad's place until the keyboard is hidden again.
 
 The scroll strip's touch area runs past what is drawn to the screen's
 right edge, so a thumb finds it by the phone's side (D30).
@@ -396,8 +415,9 @@ right edge, so a thumb finds it by the phone's side (D30).
 | Left / Right buttons | press-and-hold buttons; Left can be double-tapped to lock a drag |
 
 Slint's `TouchArea` delivers one pointer, so the phone also reads the
-raw touches (Slint's winit event hook) for the two-finger gestures
-(D27). Two fingers take over only when the first is on the pad, and
+raw touches for the two-finger gestures: Slint's winit event hook on
+the iPhone (D27), a listener in a patched copy of Slint's Android
+backend on Android (D45). Two fingers take over only when the first is on the pad, and
 hold it until every finger lifts.
 
 Pointer feel: delta × sensitivity × acceleration, where acceleration
@@ -422,6 +442,19 @@ so Backspace on an "empty" field still produces a change. Keyboards
 that rewrite whole words still come out right, because only the
 difference is sent. With a sticky modifier active, the next character
 is sent as a `Chord` instead of text.
+
+Backspace with nothing typed in the field goes straight to the
+computer as a key, every press and every repeat of a held key (D38):
+the field cannot shrink, and waiting for it to be refilled lost the
+repeats of a long press. After every change the field's cursor is put
+back at its end.
+
+**Echo** (D39): the end of what was typed shows over the pad, read
+only, at most three lines, newest last. It follows what was sent:
+Backspace takes a character off; Enter, a strip key or a shortcut
+starts it afresh with the next character. It fades 6 s after the last
+key, or at once when the pad, the strip or a click button is touched
+or the keyboard goes away. Shortcuts are not shown.
 
 ### 7.5 Keys strip
 
@@ -468,18 +501,28 @@ remove it.
 
 One window, closes to the tray.
 
-- **Header**: computer name, addresses and port (copyable), state
-  (Ready / Input paused), and the macOS permission banner when missing.
+The same look as the phone's (D40): a title bar in the default accent
+(violet), black below. Above it, the window's own slim black title bar
+with its name (D48): on Windows and Linux there is no OS frame, and the
+bar holds minimise, maximise and close; on macOS the traffic lights sit
+over its left end. Dialogs leave it free.
+
+- **Title bar**: computer name, state (Ready / Input paused) with the
+  addresses and port, and **Pause input** / **Resume input**. Under it,
+  the macOS permission notice when missing.
 - **Pair a phone**: QR, countdown, "Scan with the remotouch app";
   shows "<name> paired" and the next code after a success.
-- **Phones**: every paired device — name, model, OS version, connected
+- **Phones** (a group header): every paired device — name, model, OS version, connected
   since / last seen. Connected rows: **Disconnect**. All rows:
   **Forget** (confirm; disconnects and removes the key).
 - **Settings**: none in the window in 1.0 (D21). Port and max phones
   are in `settings.json` in the data folder, written with the defaults
   on first start.
+- **Pair a phone** is the window's one primary button, bottom right.
 - **Tray**: Open, Pause input / Resume, Quit.
-- The window opens at launch; closing it keeps the app in the tray.
+- The window opens at launch; closing it keeps the app in the tray,
+  closes the pairing panel (its code stops working) and stops the
+  minute timer that keeps "last used" current.
   The pairing panel closes by itself when a phone pairs (D20).
 
 ---
@@ -569,6 +612,7 @@ baucord's `audio` crate already captures and encodes on both phones.
 | V-4 | uinput text with `xkbcommon` on GNOME and KDE Wayland | X11-only full text in 1.0, noted |
 | V-5 | macOS Accessibility grant survives an update of the signed app | baucord's signing setup |
 | V-6 | Touch latency end to end on Wi-Fi feels instant (target < 30 ms phone touch → cursor) | send rate, coalescing, QUIC pacing off for datagrams |
+| V-8 | Names in scripts Open Sans lacks (Chinese, Japanese, Arabic) still show | Slint's font fallback; else the system font for names |
 
 ---
 
@@ -609,10 +653,24 @@ baucord's `audio` crate already captures and encodes on both phones.
 | D31 | The hidden typing field keeps its cursor at the end | focused from code it started before the sentinel, and every key retyped the field |
 | D32 | Android is NativeActivity (Slint's `backend-android-activity-06`), as baucord; Java only for what Rust cannot reach | baucord's proven setup; one small Activity |
 | D33 | Android's scanner: CameraX + ML Kit (bundled) in a popup over the finder | asked for: the camera inside the app, like iOS |
-| D34 | No two-finger gestures on Android yet | Slint's Android backend gives the app no raw touches; GameActivity would, as a follow-up |
+| D34 | ~~No two-finger gestures on Android yet~~ — added (D45) | |
 | D35 | Android Back: closes what is open, goes a page up, and on the first page sends the app home (never ends it) | android_main runs once per process |
 | D36 | Android builds on Windows (`run.ps1`), APK on GitHub releases | asked for |
 | D37 | Windows input: absolute pointer moves scaled by the monitor's DPI, not relative ones | relative moves get Windows' pointer acceleration on top of the phone's, and the feel would differ from the Mac's |
+| D38 | Backspace on an empty typing field is caught before the field (`capture-key-pressed`) and sent as a key | iOS keeps repeating delete on a long press, but the field's reset put the cursor before the sentinel, so only the first one changed it; Android's empty field gets Backspace as key events |
+| D39 | An echo of what was typed over the pad, read only, gone after 6 s or a touch | asked for: see what the computer got without looking up |
+| D40 | The look follows the Nokia N9 (MeeGo Harmattan) in its inverted theme: true black, one highlight colour (first magenta; since D47 the person's choice, a dark violet by default), Open Sans (Apache-2.0, bundled), coloured title bars, bottom toolbars with Back and a menu, sheets, query dialogs, group headers | asked for: the first UI read as generic; the N9's rules give one consistent, quieter language. Nokia Pure is not free to ship; Open Sans is close in spirit |
+| D41 | A computer added by a scan is kept only once it welcomes the phone; leaving the remote before that removes it | an expired or wrong code left a dead row in the list |
+| D42 | On its side the remote is full screen: no title bar or toolbar; the pad with its click buttons under it takes about 85 % of the width; on the right two slim columns: the page tabs as icons with Settings and Back under them, and the page's keys (two-line labels) over the keyboard button. Input paused shows on the pad | the N9's Full Screen pattern for immersive views, and asked for: a phone laid flat is mostly touchpad. The scroll strip sits beside the columns, not on the phone's edge, in this orientation; two fingers still scroll |
+| D44 | Settings → On the remote: Click buttons, Scroll strip, Keys and shortcuts, all on by default. Hidden, a tap still clicks, two fingers scroll and right-click; with the keys hidden only the keyboard button stays (a floating bubble over the pad upright, D49; under Back on its side). On both phones (D45) | asked for: people who know the gestures want the space back |
+| D45 | Android's raw touches come from a vendored copy of `i-slint-backend-android-activity` 1.18.1 with one addition, a raw-touch listener (`vendor/…/VENDORED.md`), patched in with `[patch.crates-io]` | Slint's backend sends every finger to Slint's core, which turns two fingers into pinch and rotation only; a Java overlay would have had to take the whole pad from Slint. Cost: the copy is redone on each Slint upgrade, until Slint passes raw touches itself |
+| D46 | Back and the page's actions go in the title bar, not in an N9 toolbar at the bottom; no action menu: Settings is a gear in the title bar, and removing a computer is holding its row in the list | asked for: phones have room at the top, and the bottom belongs to the pad. Departs from the N9 guidelines (toolbar at the bottom; long press never the only way) on purpose |
+| D47 | The accent colour is the person's: six presets (violet, the default, then the N9's blue, teal, green, orange, magenta) and their own from a hue and a strength. Every colour gets its shades from `remote-core::accent`, darkened until white text reads on it (4.5:1) with a text tint that reads on black (7:1). The computer's window and the app icon keep the violet | asked for: the magenta was too bright, and people like their own colour. Automatic contrast means no choice can make the app unreadable |
+| D49 | Upright with the keys hidden, the keyboard button floats over the pad as a round bubble in the accent colour: tap for the keyboard, drag to move it. It stays on the touch surface, clear of the scroll strip and the click buttons; it starts centre-right and its place is saved as fractions of that area, so it survives turning the phone and resizing. It hides while typing and on its side, where the column has the button | asked for: the title bar holds only Back, the name and Settings, and the keyboard stays in reach of the thumb |
+| D50 | The keyboard never outlives its page or a turn: opening Settings puts the remote's keyboard away first, and it doesn't come back over Settings. After a turn the app assumes no keyboard until the keyboard reports a frame again; on Settings a turn ends the name's editing. While the name is being edited the page shows its end, so the field sits above the keyboard, and scrolling the page by hand ends the editing. Scrolling pages move up and down only. On iOS the safe area and status bar are read again once a turn has settled | found on the iPhone: Slint drops iOS's keyboard notice when the frame is converted mid-turn, so the landscape keyboard's frame went on reserving most of the upright screen; iOS 26 and later can hand out the old orientation's safe area during a turn, which put the status bar over the title bar and the pad on its side |
+| D51 | On its side, a home-button iPhone (no insets at the sides) keeps room at the top for the status bar even when `UIKit` reports none: the height last measured upright, 20 pt by default. Phones with a notch or island keep `UIKit`'s numbers. The log line "safe area: …" shows both what the app used and what `UIKit` said | found on the user's iPhone SE: the status bar is drawn on its side (the app shows it everywhere) while `UIKit` reports no status bar and a top inset of 0, so the title bar and the pad sat under the clock and battery; asking again after the turn (D50) changed nothing |
+| D48 | The computer's window draws its own slim title bar: frameless on Windows (with its shadow) and Linux, with our minimise, maximise and close; on macOS a transparent OS title bar over full-size content, keeping the traffic lights. Moving is Slint's `WindowMoveArea`, resizing Slint's own edges | asked for: the OS title bar cut the window in two. macOS keeps native controls because people expect them there |
+| D43 | Controls follow the guidelines' Buttons page: rounded rectangles with corners about 30 % of their height (never pills), a gradient down the face, a bevel and a lip under the edge; button rows join segments with thin lines, round only the outer corners and fill the chosen one | the first pass was flat with small corners and read as blocky |
 
 ---
 

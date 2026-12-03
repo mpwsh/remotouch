@@ -28,9 +28,9 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSArray;
 use objc2_ui_kit::{UIInterfaceOrientation, UIView};
 
-/// The finder's corner radius in the UI (`Theme.radius-xl`), so the
+/// The finder's corner radius in the UI (`Theme.radius-l`), so the
 /// camera's corners match the frame drawn around it.
-const CORNER_RADIUS: f64 = 24.0;
+const CORNER_RADIUS: f64 = 12.0;
 
 /// What a running scanner holds.
 struct Running {

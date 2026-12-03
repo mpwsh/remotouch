@@ -34,3 +34,6 @@ android_logger = { version = "0.15", default-features = false }
 # The calls into RemotouchActivity (java.rs). Same major as Slint's
 # backend, so one copy.
 jni = "0.22"
+# Slint's backend itself, for its raw-touch listener: the vendored copy
+# (root Cargo.toml's patch), the version Slint pins.
+i-slint-backend-android-activity = { version = "=1.18.1", default-features = false }

@@ -2,18 +2,16 @@
 // the square; the host draws the camera's picture there, over the app.
 
 import { Theme } from "@ui-kit/theme.slint";
-import { Btn, ButtonKind, IconBtn } from "@ui-kit/widgets.slint";
+import { Btn, ButtonKind, ViewHeader } from "@ui-kit/widgets.slint";
 import { IconSet, IconDisplay } from "@lucide";
 import { Phone, Actions } from "globals.slint";
 import { Tr } from "tr.slint";
 
 // The viewfinder, a square. Its place on the screen goes to the host,
-// which shows the camera there.
+// which shows the camera there with the same corners.
 component Finder inherits Rectangle {
-    border-radius: Theme.radius-xl;
-    background: #000000;
-    border-width: 1px;
-    border-color: Theme.hairline-strong;
+    border-radius: Theme.radius-l;
+    background: Theme.surface;
     clip: true;
 
     function report() {
@@ -26,15 +24,15 @@ component Finder inherits Rectangle {
 
     if Phone.camera-denied: VerticalLayout {
         padding: Theme.s5;
-        spacing: Theme.s3;
+        spacing: Theme.s4;
         alignment: center;
         HorizontalLayout {
             alignment: center;
             IconDisplay {
-                icon: IconSet.Camera;
+                icon: IconSet.CameraOff;
                 size: 32px;
                 stroke: Theme.text-dim;
-                stroke-width: 1.75;
+                stroke-width: 1.5;
             }
         }
         Text {
@@ -54,36 +52,17 @@ component Finder inherits Rectangle {
     }
 }
 
-component Close inherits HorizontalLayout {
-    spacing: Theme.s2;
-    IconBtn {
-        icon: IconSet.X;
-        label: Tr.close;
-        size: 44px;
-        clicked => { Actions.close-scanner(); }
-    }
-    Rectangle { horizontal-stretch: 1; }
+component Hint inherits Text {
+    text: Tr.phone-scan-hint;
+    color: Theme.text;
+    font-size: Theme.font-body;
+    wrap: word-wrap;
 }
 
-component Words inherits VerticalLayout {
-    spacing: Theme.s4;
-    Text {
-        text: Tr.phone-add-computer;
-        color: Theme.text;
-        font-size: Theme.font-display;
-        font-weight: 700;
-    }
-    Text {
-        text: Tr.phone-scan-hint;
-        color: Theme.text-dim;
-        font-size: Theme.font-large;
-        wrap: word-wrap;
-    }
-}
-
-component Notice inherits Text {
+// Why the last code did not work, next to where it was scanned.
+component Problem inherits Text {
     text: Phone.notice;
-    color: Theme.accent;
+    color: Theme.highlight-text;
     font-size: Theme.font-body;
     wrap: word-wrap;
 }
@@ -92,42 +71,54 @@ component PasteLink inherits Btn {
     text: Tr.phone-paste-link;
     icon: IconSet.ClipboardPaste;
     has-icon: true;
-    kind: ButtonKind.secondary;
-    tall: true;
+    wide: true;
     clicked => { Actions.paste-link(); }
 }
 
-export component ScannerPage inherits Rectangle {
-    property <bool> landscape: self.width > self.height;
+export component ScannerPage inherits VerticalLayout {
+    property <bool> landscape: Theme.landscape;
+
+    ViewHeader {
+        title: Tr.phone-add-computer;
+        has-back: true;
+        back-label: Tr.phone-back;
+        back => { Actions.close-scanner(); }
+    }
 
     // Upright: the square as wide as the page, under the words.
     if !root.landscape: VerticalLayout {
-        padding: Theme.s5;
-        padding-top: Theme.s3;
+        vertical-stretch: 1;
+        padding: Theme.s4;
         spacing: Theme.s4;
-        Close { }
-        Words { }
+        Hint { }
         Finder { height: self.width; }
-        if Phone.notice != "": Notice { horizontal-alignment: center; }
+        if Phone.notice != "": Problem { horizontal-alignment: center; }
         Rectangle { vertical-stretch: 1; }
-        PasteLink { horizontal-stretch: 1; }
+        HorizontalLayout {
+            alignment: center;
+            PasteLink { }
+        }
     }
 
     // On its side: the words on the left, the square as tall as the
-    // page on the right.
+    // space on the right.
     if root.landscape: HorizontalLayout {
-        padding: Theme.s4;
-        padding-top: Theme.s2;
+        vertical-stretch: 1;
+        padding: Theme.s3;
+        padding-left: Theme.s4;
         spacing: Theme.s5;
         VerticalLayout {
             spacing: Theme.s3;
             horizontal-stretch: 1;
-            Close { }
-            Words { }
-            if Phone.notice != "": Notice { }
+            Hint { }
+            if Phone.notice != "": Problem { }
             Rectangle { vertical-stretch: 1; }
-            PasteLink { }
+            HorizontalLayout {
+                alignment: start;
+                PasteLink { }
+            }
         }
-        Finder { width: self.height; }
+        // As tall as the space under the title bar.
+        Finder { width: root.height - Theme.header - 2 * Theme.s3; }
     }
 }

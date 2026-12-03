@@ -9,8 +9,8 @@ code, with the touchpad, the scroll strip, typing and the keys strip.
 | Works | Not yet |
 |---|---|
 | The computer app (window, tray, pairing, phone list) on macOS, Windows and Linux | Clicks and keys on **Linux**: the app runs and pairs, but injects nothing (it logs one warning) |
-| Input on **macOS** and **Windows** (pointer, clicks, drag, scroll, typing, shortcuts, media keys) | Two-finger scroll and tap on **Android** (the iPhone has them) |
-| The **iPhone** and **Android** apps: scan or paste a code, touchpad, scroll strip, typing, keys strip, custom buttons, settings, landscape | Opening a code from the phone's own Camera app |
+| Input on **macOS** and **Windows** (pointer, clicks, drag, scroll, typing, shortcuts, media keys) | |
+| The **iPhone** and **Android** apps: scan or paste a code, touchpad, two-finger scroll and right-click, scroll strip, typing, keys strip, custom buttons, settings, landscape | Opening a code from the phone's own Camera app |
 | English, Spanish (es-AR), Portuguese (pt-BR) | Start at login, a settings page on the computer |
 
 Everything here builds and passes its tests on Linux, and the Mac and
@@ -25,7 +25,7 @@ feel.
 ```sh
 tar -xzmf remotouch.tar.gz
 cd remotouch
-rustup show                     # installs the pinned toolchain (1.95)
+rustup show                     # installs the pinned toolchain (1.96)
 cargo +nightly fmt --all        # optional: the import grouping .rustfmt.toml asks for
 ```
 

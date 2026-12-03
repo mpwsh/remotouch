@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use protocol::{keys, ChordKey, ClientMessage, Mods, Motion, MouseButton};
 
+use crate::echo::Echo;
 use crate::gesture::{pointer_gain, Gesture, Gestures};
 use crate::live::{Edit, LiveField};
 use crate::motion::Totals;
@@ -51,6 +52,7 @@ pub struct Controller<S: Sink> {
     two: TwoFingers,
     mods: Modifiers,
     live: LiveField,
+    echo: Echo,
     /// Pointer speed, 0.5–2.
     pub speed: f32,
     /// Play haptics.
@@ -72,6 +74,7 @@ impl<S: Sink> Controller<S> {
             two: TwoFingers::default(),
             mods: Modifiers::default(),
             live: LiveField::default(),
+            echo: Echo::default(),
             speed: 1.0,
             vibration: true,
             held_mods: Mods::NONE,
@@ -119,6 +122,7 @@ impl<S: Sink> Controller<S> {
 
     /// A finger went down on the pad, at points `(x, y)`.
     pub fn pad_down(&mut self, now: Instant, x: f32, y: f32) {
+        self.echo.clear();
         // Two fingers have it: Slint reports the finger left behind as
         // a new touch, which must not move the pointer.
         if self.two.engaged() {
@@ -220,6 +224,7 @@ impl<S: Sink> Controller<S> {
     pub fn button(&mut self, button: MouseButton, down: bool) {
         self.flush_motion();
         if down {
+            self.echo.clear();
             self.held_mods = self.mods.active();
             self.hold_mods(self.held_mods, true);
         }
@@ -257,6 +262,7 @@ impl<S: Sink> Controller<S> {
 
     /// A finger touched the strip at height `y`.
     pub fn strip_down(&mut self, now: Instant, y: f32) {
+        self.echo.clear();
         self.strip.down(now, y);
     }
 
@@ -295,6 +301,13 @@ impl<S: Sink> Controller<S> {
             Press::Key(0) => {}
             Press::Key(usage) => {
                 let mods = self.mods.active();
+                if down {
+                    if usage == keys::BACKSPACE && mods.is_empty() {
+                        self.echo.backspace();
+                    } else {
+                        self.echo.interrupt();
+                    }
+                }
                 if mods.is_empty() {
                     self.sink.control(ClientMessage::Key { usage, down });
                 } else if down {
@@ -307,11 +320,13 @@ impl<S: Sink> Controller<S> {
             }
             Press::Action(action) => {
                 if down {
+                    self.echo.interrupt();
                     self.sink.control(ClientMessage::Action(action));
                 }
             }
             Press::Chord(mods, key) => {
                 if down {
+                    self.echo.interrupt();
                     self.sink.control(ClientMessage::Chord {
                         mods: mods.with(self.mods.active()),
                         key,
@@ -339,8 +354,10 @@ impl<S: Sink> Controller<S> {
                 key: ChordKey::Char(c),
             });
             self.mods.used();
+            self.echo.interrupt();
             return;
         }
+        self.echo.typed(text);
         let all: Vec<char> = text.chars().collect();
         for chunk in all.chunks(protocol::MAX_TEXT_CHARS) {
             self.sink
@@ -358,19 +375,45 @@ impl<S: Sink> Controller<S> {
             match edit {
                 Edit::Backspaces(n) => {
                     for _ in 0..n {
-                        self.tap_key(keys::BACKSPACE);
+                        self.backspace();
                     }
                 }
                 Edit::Text(text) => self.type_text(&text),
-                Edit::Enter => self.tap_key(keys::ENTER),
+                Edit::Enter => self.live_enter(),
             }
         }
         change.reset_to
     }
 
     /// The keyboard's return key.
-    pub fn live_enter(&self) {
+    pub fn live_enter(&mut self) {
         self.tap_key(keys::ENTER);
+        self.echo.interrupt();
+    }
+
+    /// The keyboard's Backspace with nothing typed in the field: it
+    /// goes straight to the computer, once per press or repeat, without
+    /// waiting for the field to be refilled (SPEC.md D38).
+    pub fn backspace(&mut self) {
+        self.tap_key(keys::BACKSPACE);
+        self.echo.backspace();
+    }
+
+    /// The end of what was just typed, to show over the pad.
+    #[must_use]
+    pub fn echo(&self) -> &str {
+        self.echo.text()
+    }
+
+    /// Changes whenever [`Self::echo`] does.
+    #[must_use]
+    pub const fn echo_version(&self) -> u64 {
+        self.echo.version()
+    }
+
+    /// Stop showing what was typed.
+    pub fn clear_echo(&mut self) {
+        self.echo.clear();
     }
 
     /// The typing field was set from outside: start comparing afresh.
@@ -385,6 +428,7 @@ impl<S: Sink> Controller<S> {
     /// go of everything.
     pub fn release_all(&mut self) {
         self.pad_cancel();
+        self.echo.clear();
         self.mods.clear();
         self.held_mods = Mods::NONE;
         self.sink.control(ClientMessage::ReleaseAll);
@@ -507,6 +551,47 @@ mod tests {
                 key: ChordKey::Char('c')
             }]
         );
+    }
+
+    #[test]
+    fn typed_text_is_echoed_until_the_pad_is_touched() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(&rec);
+        c.live_changed("\u{200B}hi", false);
+        c.backspace();
+        assert_eq!(c.echo(), "h");
+        c.pad_down(Instant::now(), 0.0, 0.0);
+        assert_eq!(c.echo(), "");
+    }
+
+    #[test]
+    fn each_backspace_on_an_empty_field_is_one_key_press() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(&rec);
+        c.backspace();
+        c.backspace();
+        let presses = rec
+            .control
+            .borrow()
+            .iter()
+            .filter(|m| {
+                **m == ClientMessage::Key {
+                    usage: keys::BACKSPACE,
+                    down: true,
+                }
+            })
+            .count();
+        assert_eq!(presses, 2);
+    }
+
+    #[test]
+    fn a_shortcut_is_not_echoed() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(&rec);
+        c.live_changed("\u{200B}a", false);
+        c.tap_modifier(Mods::CTRL);
+        c.live_changed("\u{200B}ac", false);
+        assert_eq!(c.echo(), "a", "the shortcut stays off the echo");
     }
 
     #[test]

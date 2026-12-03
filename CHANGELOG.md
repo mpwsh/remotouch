@@ -2,6 +2,50 @@
 
 ## 0.1.0 — first drop (unreleased)
 
+A new look, after the Nokia N9:
+
+- Black, with title bars in a dark violet and Open Sans on both apps,
+  and a new icon: a white touchpad on violet.
+- The computer's window has its own slim title bar instead of the
+  OS's; macOS keeps its traffic lights.
+- Settings → Color: six colours to choose from, or your own from a
+  colour and a strength; the app keeps it dark enough for white text.
+- Back is at the top left of every page, beside the title; the page's
+  actions (add, Settings) at the top right.
+- With the keys hidden, the keyboard button floats over the pad as a
+  bubble you can drag anywhere; it stays where you put it.
+- Settings is a page of its own, behind the gear. Holding a computer
+  in the list removes it.
+- Fixed: turning the phone while typing left the keyboard in the old
+  orientation's shape; it now closes and opens again.
+- Fixed: the keyboard stayed open over Settings; it now goes away
+  first. Turning the phone on Settings no longer leaves space for a
+  keyboard that isn't there.
+- Fixed: on its side on iPhone (the SE and other home-button
+  models), the status bar sat on the title bar and the pad.
+- Fixed: Settings scrolled sideways, and the phone name's field could
+  sit under the keyboard.
+- The custom button editor is a sheet: Cancel and Save at the top.
+- Questions before removing or forgetting are full-screen dialogs.
+- On its side, the remote is full screen: the pad and its click
+  buttons fill most of the screen, the tabs and keys two slim columns
+  on the right.
+- Settings can hide the click buttons, the scroll strip and the keys
+  for more touchpad; two fingers scroll and right-click instead.
+- Android: two fingers scroll and right-click, as on the iPhone.
+- Buttons, keys and tabs look like the N9's: rounded, lit from above,
+  with a soft edge underneath.
+- Fixed: a computer scanned from an expired or wrong code stayed in
+  the list.
+- Fixed: closing the computer's window left the pairing code valid.
+- Error messages say what to do next.
+
+Typing:
+
+- What you type shows over the pad, then fades.
+- Fixed: holding the keyboard's delete key deleted only once on the
+  computer.
+
 Windows:
 
 - The computer app controls Windows: pointer, clicks, wheel, keys,
@@ -9,8 +53,7 @@ Windows:
 
 Android:
 
-- The Android app: everything the iPhone app does but two-finger
-  gestures. The camera reads codes inside the app; Back closes what is
+- The Android app: everything the iPhone app does. The camera reads codes inside the app; Back closes what is
   open and goes a page up.
 - Signed APKs on GitHub releases.
 

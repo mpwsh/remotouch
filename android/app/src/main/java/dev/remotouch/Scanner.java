@@ -38,8 +38,8 @@ import java.util.concurrent.Executor;
  * only.
  */
 final class Scanner implements LifecycleOwner {
-    /** The finder's corner radius in the UI (Theme.radius-xl). */
-    private static final float CORNER_DP = 24f;
+    /** The finder's corner radius in the UI (Theme.radius-l). */
+    private static final float CORNER_DP = 12f;
 
     private final RemotouchActivity activity;
     private final LifecycleRegistry lifecycle;

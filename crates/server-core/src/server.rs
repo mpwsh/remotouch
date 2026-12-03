@@ -253,6 +253,14 @@ impl Server {
             return;
         }
         let id = DeviceId::of_key(&hello.device_key);
+        // Full: say so before a code is spent or a new phone is stored,
+        // or it would be listed as paired without ever getting in. The
+        // same phone on a new connection replaces its old one, so it
+        // never counts against itself.
+        if self.peer_of(&id).is_none() && self.admitted_peers().len() >= self.max_phones {
+            self.refuse(now, peer, Refusal::Full);
+            return;
+        }
         let paired = if let Some(proof) = &hello.pair {
             let secret = match self.offers.check(&proof.offer, now) {
                 Ok(secret) => secret,

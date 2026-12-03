@@ -58,6 +58,20 @@ fn android_main(app: AndroidApp) {
         std::process::exit(1);
     };
 
+    // Every finger of every touch, for two-finger scroll and right-click
+    // (SPEC.md D45): Slint's core passes the app one finger only.
+    i_slint_backend_android_activity::set_raw_touch_listener(|id, x, y, phase| {
+        use i_slint_backend_android_activity::RawTouchPhase as Raw;
+        let phase = match phase {
+            Raw::Down => remote_ui::TouchPhase::Down,
+            Raw::Moved => remote_ui::TouchPhase::Moved,
+            Raw::Up => remote_ui::TouchPhase::Up,
+            Raw::Cancelled => remote_ui::TouchPhase::Cancelled,
+        };
+        // Android's pointer ids are small and never negative.
+        remote_ui::raw_touch(u64::try_from(id).unwrap_or_default(), x, y, phase);
+    });
+
     if let Err(e) = java::register_natives() {
         // An APK whose manifest names the bare NativeActivity: no
         // scanner results, no Back handling.

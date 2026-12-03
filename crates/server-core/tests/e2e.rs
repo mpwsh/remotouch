@@ -411,3 +411,19 @@ fn pausing_tells_every_phone_and_ignores_input() {
     w.run_for(Duration::from_millis(50));
     assert_eq!(w.recorder.calls(), []);
 }
+
+#[test]
+fn a_full_computer_refuses_a_new_phone_without_pairing_it() {
+    let mut w = world();
+    let _phones: Vec<Phone> = (0..4).map(|_| w.pair()).collect();
+    let link = w.offer();
+    let fifth = w.connect(ClientKey::generate());
+    let hello = w.hello(&fifth, Some(&link));
+    w.send(&fifth, &ClientMessage::Hello(hello));
+    assert_eq!(w.reply(&fifth), ServerMessage::Refused(Refusal::Full));
+    let mut paired = false;
+    while let Ok(event) = w.events.try_recv() {
+        paired |= matches!(event, ServerEvent::Paired { .. });
+    }
+    assert!(!paired, "the refused phone is not stored as paired");
+}

@@ -31,8 +31,9 @@ pub fn locales_dir() -> PathBuf {
 }
 
 /// The Slint compiler configuration both apps build with: the `@lucide`
-/// and `@ui-kit` libraries, and the dark Fluent style for std widgets
-/// (remotouch is dark only).
+/// and `@ui-kit` libraries. The apps draw every control from `@ui-kit`
+/// and use no std widget; the dark Fluent style is only the fallback
+/// for the window's own defaults (remotouch is dark only).
 #[must_use]
 pub fn config() -> slint_build::CompilerConfiguration {
     let libraries = HashMap::from([

@@ -18,6 +18,8 @@ use std::rc::Rc;
 use protocol::DeviceInfo;
 pub use remote_core::Haptic;
 
+pub use crate::app::{raw_touch, TouchPhase};
+
 /// What only the platform can do.
 pub trait Host {
     /// The phone as computers should see it; the name is the default

@@ -1,134 +1,297 @@
-// sheets.slint — what slides up over the remote: settings, making a
-// custom button, and confirming a removal.
+// sheets.slint — what opens over a page: the settings page, the custom
+// button sheet, and the question before a computer is removed.
 
 import { Theme } from "@ui-kit/theme.slint";
-import { Btn, ButtonKind, Card, IconBtn, Range, Toggle } from "@ui-kit/widgets.slint";
+import { Btn, ButtonKind, GroupHeader, QueryDialog, Sheet, Slider, Switch, TextField, ViewHeader } from "@ui-kit/widgets.slint";
 import { IconSet } from "@lucide";
-import { LineEdit, ListView } from "std-widgets.slint";
 import { Phone, Actions } from "globals.slint";
 import { Cap, Glyph } from "keys.slint";
 import { Tr } from "tr.slint";
 
-// A sheet from the bottom; tapping the dimmed part closes it.
-component Sheet inherits Rectangle {
-    in property <string> title;
-    in property <length> bottom-inset;
-    in property <length> sheet-height: body.preferred-height + bottom-inset;
-    callback dismiss();
-    background: Theme.scrim;
-    // On its side the phone is short: a narrower sheet, tighter inside.
-    property <bool> landscape: root.width > root.height;
-    TouchArea { clicked => { root.dismiss(); } }
-    panel := Rectangle {
-        width: min(root.width, 560px);
-        x: (root.width - self.width) / 2;
-        y: root.height - self.height;
-        height: min(root.sheet-height, root.height - (root.landscape ? 16px : 48px));
-        background: Theme.raised;
-        border-top-left-radius: Theme.radius-xl;
-        border-top-right-radius: Theme.radius-xl;
-        TouchArea { }
-        body := VerticalLayout {
-            padding: root.landscape ? Theme.s3 : Theme.s5;
-            padding-bottom: (root.landscape ? Theme.s3 : Theme.s5) + root.bottom-inset;
-            spacing: root.landscape ? Theme.s2 : Theme.s4;
-            HorizontalLayout {
-                Text {
-                    text: root.title;
-                    color: Theme.text;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-                IconBtn {
-                    icon: IconSet.X;
-                    label: Tr.close;
-                    size: 44px;
-                    clicked => { root.dismiss(); }
-                }
+// A setting with a switch: the whole row toggles it.
+component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked;
+    height: Theme.row - 16px;
+    background: touch.pressed ? Theme.highlight-soft : transparent;
+    touch := TouchArea {
+        clicked => { switch.flip(); }
+    }
+    HorizontalLayout {
+        padding-left: Theme.s4;
+        padding-right: Theme.s4;
+        spacing: Theme.s3;
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.font-large;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            switch := Switch {
+                label: root.label;
+                checked <=> root.checked;
+                toggled => { Actions.settings-changed(); }
             }
-            @children
         }
     }
 }
 
-component SettingRow inherits HorizontalLayout {
+// A setting's name above its control.
+component Labelled inherits VerticalLayout {
     in property <string> label;
-    spacing: Theme.s3;
-    min-height: 44px;
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    padding-top: Theme.s2;
+    padding-bottom: Theme.s2;
+    spacing: Theme.s2;
     Text {
         text: root.label;
         color: Theme.text;
         font-size: Theme.font-large;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
+        accessible-role: none;
     }
     @children
 }
 
-export component SettingsSheet inherits Sheet {
-    title: Tr.phone-settings;
-    dismiss => { Actions.close-settings(); }
+// One colour to choose: a disc, ringed when it is the one in use.
+component Swatch inherits Rectangle {
+    in property <brush> paint;
+    in property <bool> chosen;
+    in property <string> label;
+    callback picked();
+    width: Theme.touch;
+    height: Theme.touch;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checked: chosen;
+    accessible-action-default => { root.picked(); }
+    // The ring: white, a gap of black, then the colour.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: self.width / 2;
+        border-width: root.chosen ? 2px : 0px;
+        border-color: Theme.text;
+    }
+    Rectangle {
+        width: parent.width - 10px;
+        height: parent.height - 10px;
+        border-radius: self.width / 2;
+        background: root.paint;
+        border-width: 1px;
+        border-color: #FFFFFF26;
+        drop-shadow-offset-y: touch.pressed ? 0px : 1px;
+        drop-shadow-blur: 2px;
+        drop-shadow-color: #000000B3;
+    }
+    touch := TouchArea {
+        clicked => { root.picked(); }
+    }
+}
 
-    // Scrolls when the sheet is shorter than its rows (on its side).
-    Flickable {
+// The accent colours: the presets, then the person's own.
+component Swatches inherits HorizontalLayout {
+    padding-left: Theme.s4;
+    padding-right: Theme.s4;
+    padding-top: Theme.s2;
+    padding-bottom: Theme.s2;
+    spacing: Theme.s2;
+    alignment: start;
+    for colour[i] in Phone.accent-presets: Swatch {
+        paint: colour;
+        chosen: i == Phone.accent-index;
+        label: Tr.phone-accent-preset;
+        picked => { Actions.pick-accent(i); }
+    }
+    // Their own: a rainbow until it is the one in use, then that colour.
+    Swatch {
+        paint: Phone.accent-index == -1 ? Theme.highlight
+            : @conic-gradient(#E53935 0deg, #FDD835 60deg, #43A047 120deg, #00ACC1 180deg, #1E88E5 240deg, #8E24AA 300deg, #E53935 360deg);
+        chosen: Phone.accent-index == -1;
+        label: Tr.phone-accent-own;
+        picked => { Actions.open-accent(); }
+    }
+}
+
+// Choosing one's own colour: a hue and a strength, shown everywhere
+// as they move. The app keeps it dark enough for white text.
+export component AccentSheet inherits Sheet {
+    reject-text: Tr.cancel;
+    accept-text: Tr.phone-custom-save;
+    rejected => { Actions.accent-cancel(); }
+    accepted => { Actions.accent-save(); }
+
+    VerticalLayout {
+        padding: Theme.s4;
+        spacing: Theme.s3;
+        alignment: start;
         vertical-stretch: 1;
-        preferred-height: rows.preferred-height;
-        content-height: rows.preferred-height;
-        interactive: rows.preferred-height > self.height;
-        rows := VerticalLayout {
-            spacing: Theme.s4;
+        Text {
+            text: Tr.phone-accent-own;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+        }
+        // What it will look like: a title bar and a lit button.
+        Rectangle {
+            height: Theme.header;
+            border-radius: Theme.radius-m;
+            background: Theme.header-face;
+            clip: true;
+            Text {
+                x: Theme.s4;
+                text: "remotouch";
+                color: Theme.on-highlight;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.s3;
+            alignment: start;
+            Btn {
+                text: Tr.phone-add-computer;
+                kind: ButtonKind.primary;
+            }
             VerticalLayout {
-                spacing: Theme.s2;
-                Text {
-                    text: Tr.phone-pointer-speed;
-                    color: Theme.text;
-                    font-size: Theme.font-large;
-                }
-                Range {
-                    minimum: 0.5;
-                    maximum: 2.0;
+                alignment: center;
+                Switch { checked: true; }
+            }
+        }
+        Text {
+            text: Tr.phone-accent-hue;
+            color: Theme.text;
+            font-size: Theme.font-large;
+        }
+        Slider {
+            minimum: 0;
+            maximum: 360;
+            label: Tr.phone-accent-hue;
+            painted: true;
+            paint: @linear-gradient(90deg, #E53935 0%, #FDD835 16.7%, #43A047 33.3%, #00ACC1 50%, #1E88E5 66.7%, #8E24AA 83.3%, #E53935 100%);
+            value <=> Phone.accent-hue;
+            moved => { Actions.accent-changed(); }
+        }
+        Text {
+            text: Tr.phone-accent-strength;
+            color: Theme.text;
+            font-size: Theme.font-large;
+        }
+        Slider {
+            minimum: 0;
+            maximum: 1;
+            label: Tr.phone-accent-strength;
+            painted: true;
+            paint: @linear-gradient(90deg, #6B6B6B 0%, Phone.accent-vivid 100%);
+            value <=> Phone.accent-saturation;
+            moved => { Actions.accent-changed(); }
+        }
+        Text {
+            text: Tr.phone-accent-hint;
+            color: Theme.text-dim;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Settings: a page, not a sheet. Changes apply as they are made; Back
+// (top left) keeps them (the name is sent when leaving).
+export component SettingsPage inherits Rectangle {
+    background: Theme.ground;
+    // Turned while naming the phone: the keyboard goes rather than
+    // come back the old shape (the name is kept as typed).
+    property <bool> upright: Theme.landscape;
+    changed upright => { name.finish(); }
+    // Nothing under the page takes a touch.
+    TouchArea { }
+    VerticalLayout {
+        ViewHeader {
+            title: Tr.phone-settings;
+            has-back: true;
+            back-label: Tr.phone-back;
+            back => { Actions.close-settings(); }
+        }
+        page := Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: rows.preferred-height;
+            interactive: rows.preferred-height > self.height;
+            // The name field is last: while it has the keyboard the page
+            // shows its end, so the field stays above the keyboard.
+            changed height => { root.show-name(); }
+            // Scrolling by hand is done with the name: the keyboard goes.
+            flicked => { name.finish(); }
+            rows := VerticalLayout {
+                alignment: start;
+                padding-bottom: Theme.s4;
+                GroupHeader { text: Tr.phone-group-touchpad; }
+                Labelled {
                     label: Tr.phone-pointer-speed;
-                    value <=> Phone.pointer-speed;
-                    released => { Actions.settings-changed(); }
+                    Slider {
+                        minimum: 0.5;
+                        maximum: 2.0;
+                        label: Tr.phone-pointer-speed;
+                        value <=> Phone.pointer-speed;
+                        released => { Actions.settings-changed(); }
+                    }
                 }
-            }
-            SettingRow {
-                label: Tr.phone-natural-scroll;
+                SwitchRow {
+                    label: Tr.phone-natural-scroll;
+                    checked <=> Phone.natural-scroll;
+                }
+                GroupHeader { text: Tr.phone-group-remote; }
+                // Hidden, two fingers do their work.
+                SwitchRow {
+                    label: Tr.phone-show-clicks;
+                    checked <=> Phone.show-clicks;
+                }
+                SwitchRow {
+                    label: Tr.phone-show-scroll;
+                    checked <=> Phone.show-scroll-strip;
+                }
+                SwitchRow {
+                    label: Tr.phone-show-keys;
+                    checked <=> Phone.show-keys;
+                }
                 VerticalLayout {
-                    alignment: center;
-                    Toggle {
-                        label: Tr.phone-natural-scroll;
-                        checked <=> Phone.natural-scroll;
-                        toggled => { Actions.settings-changed(); }
+                    padding-left: Theme.s4;
+                    padding-right: Theme.s4;
+                    padding-bottom: Theme.s2;
+                    Text {
+                        text: Tr.phone-gestures-hint;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+                GroupHeader { text: Tr.phone-group-colour; }
+                Swatches { }
+                GroupHeader { text: Tr.phone-group-phone; }
+                SwitchRow {
+                    label: Tr.phone-vibration;
+                    checked <=> Phone.vibration;
+                }
+                Labelled {
+                    label: Tr.phone-name;
+                    name := TextField {
+                        label: Tr.phone-name;
+                        text <=> Phone.phone-name;
+                        changed editing => { root.show-name(); }
                     }
                 }
             }
-            SettingRow {
-                label: Tr.phone-vibration;
-                VerticalLayout {
-                    alignment: center;
-                    Toggle {
-                        label: Tr.phone-vibration;
-                        checked <=> Phone.vibration;
-                        toggled => { Actions.settings-changed(); }
-                    }
-                }
-            }
-            VerticalLayout {
-                spacing: Theme.s2;
-                Text {
-                    text: Tr.phone-name;
-                    color: Theme.text;
-                    font-size: Theme.font-large;
-                }
-                LineEdit {
-                    text <=> Phone.phone-name;
-                    accepted => { Actions.settings-changed(); }
-                    edited => { Actions.settings-changed(); }
-                }
-            }
+        }
+    }
+
+    function show-name() {
+        if name.editing {
+            page.content-y = min(0px, page.height - page.content-height);
         }
     }
 }
@@ -136,167 +299,151 @@ export component SettingsSheet inherits Sheet {
 // A custom button: a shortcut built from modifiers and a typed or
 // picked key, or a key or shortcut picked as it is.
 export component PickerSheet inherits Sheet {
-    title: Tr.phone-custom-title;
-    sheet-height: 640px;
-    dismiss => { Actions.close-picker(); }
+    reject-text: Tr.cancel;
+    accept-text: Tr.phone-custom-save;
+    accept-enabled: Phone.picker-combo != "";
+    rejected => { Actions.close-picker(); }
+    accepted => { Actions.picker-save(); }
 
-    HorizontalLayout {
-        spacing: Theme.s2;
-        for m[i] in Phone.picker-mods: Cap {
-            label: m.label;
-            glyph: 0;
-            level: m.level;
-            plain: Theme.pressed;
-            horizontal-stretch: 1;
-            down => { Actions.picker-mod(i); }
+    VerticalLayout {
+        padding: Theme.s4;
+        padding-bottom: Theme.s2;
+        spacing: Theme.s4;
+        Text {
+            text: Tr.phone-custom-title;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
         }
-    }
-
-    // The key: tap to type one on the keyboard. It shows the whole
-    // shortcut once there is a key.
-    Rectangle {
-        height: 56px;
-        border-radius: Theme.radius-m;
-        background: Theme.surface;
-        border-width: 1px;
-        border-color: typed.has-focus ? Theme.accent : Theme.hairline;
-        typed := TextInput {
-            x: 0;
-            y: 0;
-            width: 1px;
-            height: 1px;
-            color: transparent;
-            selection-background-color: transparent;
-            selection-foreground-color: transparent;
-            text-cursor-width: 0px;
-            single-line: true;
-            text <=> Phone.picker-typed;
-            input-method-hints: {
-                capitalization: CapitalizationMode.none,
-                auto-correct: false,
-                auto-complete: false,
-            };
-            edited => {
-                Actions.picker-typed-key(self.text);
-                self.clear-focus();
+        HorizontalLayout {
+            spacing: Theme.s2;
+            for m[i] in Phone.picker-mods: Cap {
+                label: m.label;
+                glyph: 0;
+                level: m.level;
+                horizontal-stretch: 1;
+                down => { Actions.picker-mod(i); }
             }
         }
-        TouchArea {
-            clicked => { typed.focus(); }
-        }
-        Text {
-            text: Phone.picker-combo != "" ? Phone.picker-combo : Tr.phone-custom-type;
-            color: Phone.picker-combo != "" ? Theme.text : Theme.text-faint;
-            font-size: Phone.picker-combo != "" ? Theme.font-title : Theme.font-large;
-            font-weight: Phone.picker-combo != "" ? 600 : 400;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+
+        // The key: tap to type one on the keyboard. It shows the whole
+        // shortcut once there is a key.
+        Rectangle {
+            height: 56px;
+            border-radius: Theme.radius-m;
+            background: Theme.surface;
+            border-width: typed.has-focus ? 2px : 1px;
+            border-color: typed.has-focus ? Theme.highlight : Theme.rule;
+            accessible-role: button;
+            accessible-label: Phone.picker-combo != "" ? Phone.picker-combo : Tr.phone-custom-type;
+            accessible-action-default => { typed.focus(); }
+            typed := TextInput {
+                x: 0;
+                y: 0;
+                width: 1px;
+                height: 1px;
+                color: transparent;
+                selection-background-color: transparent;
+                selection-foreground-color: transparent;
+                text-cursor-width: 0px;
+                single-line: true;
+                text <=> Phone.picker-typed;
+                input-method-hints: {
+                    capitalization: CapitalizationMode.none,
+                    auto-correct: false,
+                    auto-complete: false,
+                };
+                edited => {
+                    Actions.picker-typed-key(self.text);
+                    self.clear-focus();
+                }
+            }
+            TouchArea {
+                clicked => { typed.focus(); }
+            }
+            Text {
+                text: Phone.picker-combo != "" ? Phone.picker-combo : Tr.phone-custom-type;
+                color: Phone.picker-combo != "" ? Theme.text : Theme.text-dim;
+                font-size: Phone.picker-combo != "" ? Theme.font-title : Theme.font-body;
+                font-weight: Phone.picker-combo != "" ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
         }
     }
 
-    Text {
-        text: Tr.phone-custom-or-pick;
-        color: Theme.text-dim;
-        font-size: Theme.font-small;
-        font-weight: 600;
-    }
-    ListView {
+    GroupHeader { text: Tr.phone-custom-or-pick; }
+    Flickable {
         vertical-stretch: 1;
         min-height: 52px;
-        mouse-drag-pan-enabled: true;
-        for k[i] in Phone.picker-keys: Rectangle {
-            height: 52px;
-            border-radius: Theme.radius-s;
-            background: i == Phone.picker-selected ? Theme.accent-soft
-                : touch.pressed ? Theme.pressed
-                : transparent;
-            touch := TouchArea {
-                clicked => { Actions.pick(i); }
-            }
-            HorizontalLayout {
-                padding-left: Theme.s2;
-                spacing: Theme.s3;
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: Theme.radius-s;
-                        background: Theme.pressed;
-                        if k.glyph != 0: Glyph { glyph: k.glyph; size: 18px; }
-                    }
+        content-width: self.width;
+        content-height: picks.preferred-height;
+        interactive: picks.preferred-height > self.height;
+        picks := VerticalLayout {
+            alignment: start;
+            for k[i] in Phone.picker-keys: Rectangle {
+                property <bool> chosen: i == Phone.picker-selected;
+                height: 52px;
+                // The choice, inset with round corners like a list's press.
+                Rectangle {
+                    x: Theme.s2;
+                    width: parent.width - 2 * Theme.s2;
+                    border-radius: Theme.radius-m;
+                    background: parent.chosen ? Theme.highlight-soft
+                        : touch.pressed ? Theme.pressed
+                        : transparent;
                 }
-                Text {
-                    text: k.label;
-                    color: i == Phone.picker-selected ? Theme.accent : Theme.text;
-                    font-size: Theme.font-large;
-                    vertical-alignment: center;
+                accessible-role: list-item;
+                accessible-label: k.label;
+                accessible-checked: chosen;
+                accessible-action-default => { Actions.pick(i); }
+                touch := TouchArea {
+                    clicked => { Actions.pick(i); }
+                }
+                HorizontalLayout {
+                    padding-left: Theme.s4;
+                    padding-right: Theme.s4;
+                    spacing: Theme.s4;
+                    Rectangle {
+                        width: 24px;
+                        if k.glyph != 0: Glyph {
+                            glyph: k.glyph;
+                            size: 20px;
+                            ink: i == Phone.picker-selected ? Theme.highlight-text : Theme.text-dim;
+                        }
+                    }
+                    Text {
+                        text: k.label;
+                        color: i == Phone.picker-selected ? Theme.highlight-text : Theme.text;
+                        font-size: Theme.font-large;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
                 }
             }
         }
     }
-    HorizontalLayout {
-        spacing: Theme.s2;
-        if Phone.picker-editing: Btn {
-            text: Tr.phone-remove;
-            kind: ButtonKind.danger;
-            tall: true;
-            clicked => { Actions.picker-remove(); }
-        }
-        Rectangle { horizontal-stretch: 1; }
+    if Phone.picker-editing: HorizontalLayout {
+        alignment: center;
+        padding: Theme.s4;
         Btn {
-            text: Tr.phone-custom-save;
-            kind: ButtonKind.primary;
-            tall: true;
-            enabled: Phone.picker-combo != "";
-            clicked => { Actions.picker-save(); }
+            text: Tr.phone-custom-remove;
+            kind: ButtonKind.negative;
+            wide: true;
+            clicked => { Actions.picker-remove(); }
         }
     }
 }
 
-export component RemoveDialog inherits Rectangle {
-    background: Theme.scrim;
-    TouchArea { clicked => { Actions.cancel-remove(); } }
-    Card {
-        width: min(340px, root.width - 2 * Theme.s5);
-        height: body.preferred-height;
-        background: Theme.raised;
-        border-radius: Theme.radius-xl;
-        TouchArea { }
-        body := VerticalLayout {
-            padding: Theme.s5;
-            spacing: Theme.s3;
-            Text {
-                text: Phone.remove-title;
-                color: Theme.text;
-                font-size: Theme.font-title;
-                font-weight: 600;
-                wrap: word-wrap;
-            }
-            Text {
-                text: Tr.phone-remove-body;
-                color: Theme.text-dim;
-                font-size: Theme.font-body;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
-                spacing: Theme.s2;
-                padding-top: Theme.s2;
-                Btn {
-                    text: Tr.cancel;
-                    kind: ButtonKind.secondary;
-                    tall: true;
-                    horizontal-stretch: 1;
-                    clicked => { Actions.cancel-remove(); }
-                }
-                Btn {
-                    text: Tr.phone-remove;
-                    kind: ButtonKind.danger;
-                    tall: true;
-                    horizontal-stretch: 1;
-                    clicked => { Actions.confirm-remove(); }
-                }
-            }
-        }
-    }
+// Before a computer is removed: it cannot connect again without a new
+// code.
+export component RemoveDialog inherits QueryDialog {
+    title: Phone.remove-title;
+    message: Tr.phone-remove-body;
+    accept-text: Tr.phone-remove;
+    reject-text: Tr.cancel;
+    negative: true;
+    accepted => { Actions.confirm-remove(); }
+    rejected => { Actions.cancel-remove(); }
 }

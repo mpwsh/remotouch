@@ -17,7 +17,8 @@ server-core = { path = "../server-core" }
 inject = { path = "../inject" }
 protocol = { path = "../protocol" }
 i18n = { path = "../i18n" }
-slint = { workspace = true, features = ["system-tray"] }
+# `unstable-winit-030`: the window's frame (platform::window_attributes).
+slint = { workspace = true, features = ["system-tray", "unstable-winit-030"] }
 log.workspace = true
 env_logger.workspace = true
 serde.workspace = true

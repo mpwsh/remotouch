@@ -2,9 +2,8 @@
 // whether input is on, pairing a phone, and the paired phones.
 
 import { Theme } from "@ui-kit/theme.slint";
-import { Btn, ButtonKind, Card, Dot, IconBtn, Toast } from "@ui-kit/widgets.slint";
-import { IconSet, IconDisplay } from "@lucide";
-import { ScrollView } from "std-widgets.slint";
+import { Btn, ButtonKind, Dot, GroupHeader, InfoBanner, Notice, QueryDialog, ViewHeader } from "@ui-kit/widgets.slint";
+import { Icon, IconSet, IconDisplay } from "@lucide";
 import { Tr } from "tr.slint";
 
 export { Tr }
@@ -21,6 +20,10 @@ export struct DeviceRow {
 }
 
 export global AppState {
+    /// The window draws its own frame: minimise, maximise and close in
+    /// the title bar (Windows, Linux). macOS keeps its traffic lights.
+    in property <bool> own-frame;
+    in property <bool> maximized;
     in property <string> computer-name;
     /// The addresses phones reach this computer at.
     in property <string> addresses;
@@ -53,149 +56,92 @@ export global Logic {
     callback forget(string);
     callback confirm-forget();
     callback cancel-forget();
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
 }
 
-component Header inherits HorizontalLayout {
-    spacing: Theme.s4;
-    VerticalLayout {
-        spacing: Theme.s1;
-        alignment: center;
-        horizontal-stretch: 1;
-        HorizontalLayout {
-            spacing: Theme.s3;
-            Text {
-                text: AppState.computer-name;
-                color: Theme.text;
-                font-size: Theme.font-title;
-                font-weight: 600;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-            // The state, in words and a light.
-            Rectangle {
-                width: pill.preferred-width;
-                height: 24px;
-                border-radius: 12px;
-                background: AppState.paused ? Theme.accent-soft : #4ADE801A;
-                pill := HorizontalLayout {
-                    padding-left: Theme.s2 + 2px;
-                    padding-right: Theme.s3;
-                    spacing: Theme.s2;
-                    VerticalLayout {
-                        alignment: center;
-                        Dot { lit: !AppState.paused; background: AppState.paused ? Theme.accent : Theme.live; }
-                    }
-                    Text {
-                        text: AppState.paused ? Tr.pc-paused : Tr.pc-ready;
-                        color: AppState.paused ? Theme.accent : Theme.live;
-                        font-size: Theme.font-small;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-            Rectangle { horizontal-stretch: 1; }
-        }
-        Text {
-            text: AppState.addresses;
-            color: Theme.text-faint;
-            font-size: Theme.font-small;
-        }
+// A window control in the title bar: minimise, maximise, close.
+component WindowButton inherits Rectangle {
+    in property <Icon> icon;
+    in property <string> label;
+    in property <bool> closing: false;
+    callback clicked();
+    width: 46px;
+    background: touch.pressed ? (closing ? #A32116 : Theme.pressed)
+        : touch.has-hover ? (closing ? #C42B1C : Theme.raised)
+        : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    IconDisplay {
+        icon: root.icon;
+        size: 14px;
+        stroke: touch.has-hover && root.closing ? #FFFFFF : Theme.text-dim;
+        stroke-width: 2;
     }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 0;
-        Btn {
-            text: AppState.paused ? Tr.pc-resume : Tr.pc-pause;
-            icon: AppState.paused ? IconSet.Play : IconSet.Pause;
-            has-icon: true;
-            enabled: AppState.error == "";
-            clicked => { Logic.toggle-pause(); }
-        }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
     }
 }
 
-// A notice across the window: something needs the user.
-component Banner inherits Rectangle {
-    in property <string> title;
-    in property <string> body;
-    in property <string> action;
-    in property <bool> danger: false;
-    callback act();
-
-    background: danger ? Theme.danger-soft : Theme.accent-soft;
-    border-radius: Theme.radius-m;
-    height: row.preferred-height;
-    row := HorizontalLayout {
-        padding: Theme.s4;
-        spacing: Theme.s3;
-        VerticalLayout {
-            alignment: start;
-            padding-top: 1px;
-            IconDisplay {
-                icon: IconSet.TriangleAlert;
-                size: 18px;
-                stroke: root.danger ? Theme.danger : Theme.accent;
-                stroke-width: 2;
-            }
+// The window's own title bar: slim, black like the rest, the app's
+// name in the middle. Drag it to move the window. On macOS the traffic
+// lights sit over its left end.
+component TitleBar inherits Rectangle {
+    background: Theme.ground;
+    WindowMoveArea { }
+    Text {
+        text: "remotouch";
+        color: Theme.text-faint;
+        font-size: Theme.font-small;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if AppState.own-frame: HorizontalLayout {
+        alignment: end;
+        WindowButton {
+            icon: IconSet.Minus;
+            label: Tr.pc-window-minimize;
+            clicked => { Logic.minimize(); }
         }
-        VerticalLayout {
-            spacing: Theme.s1;
-            horizontal-stretch: 1;
-            if root.title != "": Text {
-                text: root.title;
-                color: Theme.text;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                wrap: word-wrap;
-            }
-            Text {
-                text: root.body;
-                color: Theme.text-dim;
-                font-size: Theme.font-body;
-                wrap: word-wrap;
-            }
+        WindowButton {
+            icon: AppState.maximized ? IconSet.Copy : IconSet.Square;
+            label: AppState.maximized ? Tr.pc-window-restore : Tr.pc-window-maximize;
+            clicked => { Logic.toggle-maximize(); }
         }
-        if root.action != "": VerticalLayout {
-            alignment: center;
-            Btn {
-                text: root.action;
-                kind: ButtonKind.secondary;
-                clicked => { root.act(); }
-            }
+        WindowButton {
+            icon: IconSet.X;
+            label: Tr.pc-window-close;
+            closing: true;
+            clicked => { Logic.close-window(); }
         }
     }
 }
 
+// A paired phone: who it is, and whether it is connected now.
 component DeviceItem inherits Rectangle {
     in property <DeviceRow> device;
-    in property <bool> first;
-    height: 72px;
+    height: Theme.row + Theme.s2;
+    background: touch.has-hover ? Theme.bar : transparent;
+    accessible-role: list-item;
+    accessible-label: device.name;
+    accessible-description: device.detail + ". " + device.status;
+    touch := TouchArea { }
 
-    if !first: Rectangle {
-        x: Theme.s4;
-        y: 0;
-        width: parent.width - 2 * Theme.s4;
-        height: 1px;
-        background: Theme.hairline;
-    }
     HorizontalLayout {
         padding-left: Theme.s4;
         padding-right: Theme.s3;
-        spacing: Theme.s3;
+        spacing: Theme.s4;
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 40px;
-                height: 40px;
-                border-radius: Theme.radius-m;
-                background: Theme.raised;
-                IconDisplay {
-                    icon: IconSet.Smartphone;
-                    size: 20px;
-                    stroke: root.device.connected ? Theme.text : Theme.text-dim;
-                    stroke-width: 1.75;
-                }
+            IconDisplay {
+                icon: IconSet.Smartphone;
+                size: 24px;
+                stroke: root.device.connected ? Theme.text : Theme.text-dim;
+                stroke-width: 1.5;
             }
         }
         VerticalLayout {
@@ -205,15 +151,17 @@ component DeviceItem inherits Rectangle {
             Text {
                 text: root.device.name;
                 color: Theme.text;
-                font-size: Theme.font-body;
+                font-size: Theme.font-large;
                 font-weight: 600;
                 overflow: elide;
+                accessible-role: none;
             }
             Text {
                 text: root.device.detail;
                 color: Theme.text-dim;
                 font-size: Theme.font-small;
                 overflow: elide;
+                accessible-role: none;
             }
             HorizontalLayout {
                 spacing: 6px;
@@ -226,6 +174,7 @@ component DeviceItem inherits Rectangle {
                     color: root.device.connected ? Theme.live : Theme.text-faint;
                     font-size: Theme.font-small;
                     overflow: elide;
+                    accessible-role: none;
                 }
             }
         }
@@ -233,7 +182,7 @@ component DeviceItem inherits Rectangle {
             alignment: center;
             Btn {
                 text: Tr.pc-disconnect;
-                kind: ButtonKind.ghost;
+                kind: ButtonKind.flat;
                 clicked => { Logic.disconnect(root.device.id); }
             }
         }
@@ -241,116 +190,57 @@ component DeviceItem inherits Rectangle {
             alignment: center;
             Btn {
                 text: Tr.pc-forget;
-                kind: ButtonKind.ghost;
+                kind: ButtonKind.flat;
                 clicked => { Logic.forget(root.device.id); }
             }
         }
     }
 }
 
-component EmptyState inherits Card {
-    VerticalLayout {
-        padding: Theme.s6;
-        spacing: Theme.s3;
-        alignment: center;
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: 56px;
-                height: 56px;
-                border-radius: Theme.radius-l;
-                background: Theme.raised;
-                IconDisplay {
-                    icon: IconSet.MonitorSmartphone;
-                    size: 28px;
-                    stroke: Theme.accent;
-                    stroke-width: 1.75;
-                }
-            }
-        }
-        Text {
-            text: Tr.pc-empty-title;
-            color: Theme.text;
-            font-size: Theme.font-large;
-            font-weight: 600;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: Tr.pc-empty-body;
-            color: Theme.text-dim;
-            font-size: Theme.font-body;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-        HorizontalLayout {
-            alignment: center;
-            padding-top: Theme.s2;
-            Btn {
-                text: Tr.pc-pair-phone;
-                icon: IconSet.QrCode;
-                has-icon: true;
-                kind: ButtonKind.primary;
-                enabled: AppState.error == "";
-                clicked => { Logic.pair(); }
-            }
-        }
-    }
-}
-
-// A dialog over a dimmed window. Clicking the dimmed part closes it.
-component Modal inherits Rectangle {
-    in property <length> card-width: 380px;
-    callback dismiss();
-    background: Theme.scrim;
-    TouchArea { clicked => { root.dismiss(); } }
-    card := Card {
-        width: min(root.card-width, root.width - 2 * Theme.s5);
-        height: body.preferred-height;
-        background: Theme.raised;
-        border-radius: Theme.radius-xl;
-        // Clicks inside the card stay inside it.
-        TouchArea { }
-        body := VerticalLayout {
-            padding: Theme.s5;
-            spacing: Theme.s4;
-            @children
-        }
-    }
-}
-
-component PairPanel inherits Modal {
-    card-width: 400px;
-    dismiss => { Logic.close-pair(); }
-
+// No phone yet: what this list is for. The toolbar's button pairs one.
+component Empty inherits VerticalLayout {
+    padding: Theme.s6;
+    spacing: Theme.s3;
+    alignment: center;
     Text {
-        text: Tr.pc-pair-title;
+        text: Tr.pc-empty-title;
         color: Theme.text;
         font-size: Theme.font-title;
-        font-weight: 600;
         horizontal-alignment: center;
     }
     Text {
-        text: Tr.pc-pair-body;
+        text: Tr.pc-empty-body;
         color: Theme.text-dim;
         font-size: Theme.font-body;
         horizontal-alignment: center;
         wrap: word-wrap;
     }
+}
+
+// Pairing: the code to scan and how long it lasts. Done closes it.
+component PairPanel inherits QueryDialog {
+    title: Tr.pc-pair-title;
+    message: Tr.pc-pair-body;
+    reject-text: Tr.done;
+    rejected => { Logic.close-pair(); }
+
     HorizontalLayout {
         alignment: center;
         // Dark modules on white with a quiet zone: what every scanner
         // reads best, whatever the theme around it.
         Rectangle {
-            width: 248px;
-            height: 248px;
-            border-radius: Theme.radius-l;
+            width: 232px;
+            height: 232px;
+            border-radius: Theme.radius-m;
             background: white;
             Image {
-                width: 248px;
-                height: 248px;
+                width: 232px;
+                height: 232px;
                 source: AppState.qr;
                 image-rendering: pixelated;
                 opacity: AppState.pair-expired ? 0.12 : 1.0;
+                accessible-role: image;
+                accessible-label: Tr.pc-pair-title;
             }
             if AppState.pair-expired: HorizontalLayout {
                 alignment: center;
@@ -369,129 +259,137 @@ component PairPanel inherits Modal {
     }
     Text {
         text: AppState.pair-expired ? Tr.pc-pair-expired : AppState.pair-expires;
-        color: AppState.pair-expired ? Theme.accent : Theme.text-faint;
+        color: AppState.pair-expired ? Theme.highlight-text : Theme.text-faint;
         font-size: Theme.font-small;
         horizontal-alignment: center;
     }
     HorizontalLayout {
-        spacing: Theme.s2;
+        alignment: center;
         Btn {
             text: Tr.pc-copy-link;
             icon: IconSet.Link;
             has-icon: true;
-            kind: ButtonKind.ghost;
+            kind: ButtonKind.flat;
             enabled: !AppState.pair-expired;
             clicked => { Logic.copy-link(); }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        Btn {
-            text: Tr.done;
-            kind: ButtonKind.secondary;
-            clicked => { Logic.close-pair(); }
         }
     }
 }
 
-component ForgetDialog inherits Modal {
-    card-width: 360px;
-    dismiss => { Logic.cancel-forget(); }
-    Text {
-        text: AppState.forget-title;
-        color: Theme.text;
-        font-size: Theme.font-large;
-        font-weight: 600;
-        wrap: word-wrap;
-    }
-    Text {
-        text: Tr.pc-forget-body;
-        color: Theme.text-dim;
-        font-size: Theme.font-body;
-        wrap: word-wrap;
-    }
-    HorizontalLayout {
-        spacing: Theme.s2;
-        alignment: end;
-        Btn {
-            text: Tr.cancel;
-            kind: ButtonKind.ghost;
-            clicked => { Logic.cancel-forget(); }
-        }
-        Btn {
-            text: Tr.pc-forget-confirm;
-            kind: ButtonKind.danger;
-            clicked => { Logic.confirm-forget(); }
-        }
-    }
+component ForgetDialog inherits QueryDialog {
+    title: AppState.forget-title;
+    message: Tr.pc-forget-body;
+    accept-text: Tr.pc-forget-confirm;
+    reject-text: Tr.cancel;
+    negative: true;
+    accepted => { Logic.confirm-forget(); }
+    rejected => { Logic.cancel-forget(); }
 }
 
 export component MainWindow inherits Window {
     title: "remotouch";
     icon: @image-url("../../../assets/icons/tray.png");
-    preferred-width: 760px;
+    preferred-width: 640px;
     preferred-height: 560px;
-    min-width: 560px;
+    min-width: 520px;
     min-height: 440px;
     background: Theme.ground;
+    default-font-family: Theme.font;
     default-font-size: Theme.font-body;
+    no-frame: AppState.own-frame;
+    init => { Theme.desktop = true; }
 
     VerticalLayout {
-        padding: Theme.s5;
-        spacing: Theme.s4;
-
-        Header { }
-
-        if AppState.permission-missing: Banner {
-            title: Tr.pc-permission-title;
-            body: Tr.pc-permission-body;
-            action: Tr.pc-permission-open;
-            act => { Logic.open-permission-settings(); }
-        }
-        if AppState.error != "": Banner {
-            body: AppState.error;
-            danger: true;
-        }
-
-        HorizontalLayout {
-            spacing: Theme.s3;
-            padding-top: Theme.s2;
-            Text {
-                text: Tr.pc-phones;
-                color: Theme.text;
-                font-size: Theme.font-large;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if AppState.devices.length > 0: Btn {
-                text: Tr.pc-pair-phone;
-                icon: IconSet.QrCode;
-                has-icon: true;
-                kind: ButtonKind.primary;
-                enabled: AppState.error == "";
-                clicked => { Logic.pair(); }
-            }
-        }
-
-        if AppState.devices.length == 0: EmptyState {
-            vertical-stretch: 1;
-        }
-        if AppState.devices.length > 0: Card {
-            vertical-stretch: 1;
-            ScrollView {
+        TitleBar { height: root.bar-height; }
+        ViewHeader {
+            title: AppState.computer-name;
+            subtitle: (AppState.paused ? Tr.pc-paused : Tr.pc-ready) + "  ·  " + AppState.addresses;
+            HorizontalLayout {
+                padding-right: Theme.s2;
                 VerticalLayout {
-                    alignment: start;
-                    for row[i] in AppState.devices: DeviceItem {
-                        device: row;
-                        first: i == 0;
+                    alignment: center;
+                    Btn {
+                        text: AppState.paused ? Tr.pc-resume : Tr.pc-pause;
+                        icon: AppState.paused ? IconSet.Play : IconSet.Pause;
+                        has-icon: true;
+                        kind: ButtonKind.tinted;
+                        enabled: AppState.error == "";
+                        clicked => { Logic.toggle-pause(); }
+                    }
+                }
+            }
+        }
+
+        if AppState.permission-missing || AppState.error != "": VerticalLayout {
+            padding: Theme.s4;
+            padding-bottom: 0;
+            spacing: Theme.s3;
+            if AppState.permission-missing: Notice {
+                title: Tr.pc-permission-title;
+                body: Tr.pc-permission-body;
+                action: Tr.pc-permission-open;
+                act => { Logic.open-permission-settings(); }
+            }
+            if AppState.error != "": Notice {
+                body: AppState.error;
+                danger: true;
+            }
+        }
+
+        VerticalLayout {
+            padding-top: Theme.s2;
+            GroupHeader { text: Tr.pc-phones; }
+        }
+        if AppState.devices.length == 0: Empty { vertical-stretch: 1; }
+        if AppState.devices.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+        content-height: list.preferred-height;
+            interactive: list.preferred-height > self.height;
+            list := VerticalLayout {
+                alignment: start;
+                for row in AppState.devices: DeviceItem { device: row; }
+            }
+        }
+
+        // The window's one main action, where an N9 toolbar would be.
+        Rectangle {
+            height: Theme.header;
+            background: Theme.bar;
+            HorizontalLayout {
+                padding-left: Theme.s4;
+                padding-right: Theme.s4;
+                alignment: end;
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        text: Tr.pc-pair-phone;
+                        icon: IconSet.QrCode;
+                        has-icon: true;
+                        kind: ButtonKind.primary;
+                        enabled: AppState.error == "";
+                        clicked => { Logic.pair(); }
                     }
                 }
             }
         }
     }
 
-    if AppState.pair-open: PairPanel { }
-    if AppState.forget-open: ForgetDialog { }
-    Toast { text: AppState.toast; }
+    // Dialogs leave the title bar free: the window can still move or
+    // close with one open.
+    property <length> bar-height: AppState.own-frame ? 32px : 28px;
+    if AppState.pair-open: PairPanel {
+        y: root.bar-height;
+        height: root.height - root.bar-height;
+    }
+    if AppState.forget-open: ForgetDialog {
+        y: root.bar-height;
+        height: root.height - root.bar-height;
+    }
+    InfoBanner {
+        text: AppState.toast;
+        top-inset: Theme.header;
+    }
 }
 
 export component RemotouchTray inherits SystemTrayIcon {

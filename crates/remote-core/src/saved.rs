@@ -69,6 +69,10 @@ impl Computer {
 /// The phone's settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches on the settings page, saved by name"
+)]
 pub struct Settings {
     /// The name computers show for this phone; empty: the platform's.
     pub phone_name: String,
@@ -78,6 +82,19 @@ pub struct Settings {
     pub natural_scroll: bool,
     /// Haptic feedback.
     pub vibration: bool,
+    /// The click buttons under the pad. Hidden, a tap clicks and two
+    /// fingers right-click.
+    pub show_clicks: bool,
+    /// The scroll strip beside the pad. Hidden, two fingers scroll.
+    pub show_scroll_strip: bool,
+    /// The keys strip: its pages and keys. Hidden, only the keyboard
+    /// button stays.
+    pub show_keys: bool,
+    /// The accent colour the interface is drawn in (`accent`).
+    pub accent: crate::accent::Rgb,
+    /// Where the floating keyboard button rests: fractions of the pad's
+    /// area, across and down.
+    pub keyboard_bubble: (f32, f32),
 }
 
 impl Default for Settings {
@@ -87,6 +104,11 @@ impl Default for Settings {
             pointer_speed: 1.0,
             natural_scroll: true,
             vibration: true,
+            show_clicks: true,
+            show_scroll_strip: true,
+            show_keys: true,
+            accent: crate::accent::PRESETS[0],
+            keyboard_bubble: (1.0, 0.5),
         }
     }
 }
@@ -275,5 +297,16 @@ mod tests {
             "os":null,"last_used":null,"custom":[null,{"Key":41}]}"#;
         let computer: Computer = serde_json::from_str(json).expect("0.1.0's file reads");
         assert_eq!(computer.custom, [Press::Key(41)]);
+    }
+
+    #[test]
+    fn settings_saved_before_the_show_switches_show_everything() {
+        let json =
+            r#"{"phone_name":"","pointer_speed":1.2,"natural_scroll":false,"vibration":true}"#;
+        let settings: Settings = serde_json::from_str(json).expect("older settings read");
+        assert!(
+            settings.show_clicks && settings.show_scroll_strip && settings.show_keys,
+            "{settings:?}"
+        );
     }
 }

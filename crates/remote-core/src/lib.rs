@@ -3,14 +3,17 @@
 //! connection to the computer.
 //!
 //! - [`controller::Controller`]: the remote screen's logic.
-//! - [`gesture`], [`twofinger`], [`scroll`], [`live`], [`motion`],
-//!   [`strip`]: its parts, each pure and tested on its own.
+//! - [`gesture`], [`twofinger`], [`scroll`], [`live`], [`echo`],
+//!   [`motion`], [`strip`]: its parts, each pure and tested on its own.
 //! - [`session::Session`]: the connection, on its own thread.
 //! - [`saved::Saved`]: paired computers and settings.
+//! - [`accent`]: the accent colour and its shades.
 
 #![warn(missing_docs)]
 
+pub mod accent;
 pub mod controller;
+pub mod echo;
 pub mod gesture;
 pub mod live;
 pub mod motion;

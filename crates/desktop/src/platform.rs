@@ -96,3 +96,33 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
     let line = text.lines().next()?.trim();
     (!line.is_empty()).then(|| line.to_string())
 }
+
+/// The window draws its own slim title bar (SPEC.md D48). Windows and
+/// Linux: no OS frame at all, so the bar holds minimise, maximise and
+/// close. macOS keeps its traffic lights over the bar.
+pub const OWN_FRAME: bool = !cfg!(target_os = "macos");
+
+/// How the window is made, before it opens: on macOS the title bar goes
+/// transparent and the content runs under it; on Windows a frameless
+/// window keeps its shadow.
+pub fn window_attributes(
+    attributes: slint::winit_030::winit::window::WindowAttributes,
+) -> slint::winit_030::winit::window::WindowAttributes {
+    #[cfg(target_os = "macos")]
+    {
+        use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+        attributes
+            .with_titlebar_transparent(true)
+            .with_fullsize_content_view(true)
+            .with_title_hidden(true)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+        attributes.with_undecorated_shadow(true)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        attributes
+    }
+}

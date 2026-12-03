@@ -68,6 +68,7 @@ pub fn run(data_dir: PathBuf, settings: &Settings) -> Result<(), slint::Platform
     fill_tr_from_ftl(&ui.global::<Tr>());
     let computer = platform::computer_info();
     let state = ui.global::<AppState>();
+    state.set_own_frame(platform::OWN_FRAME);
     state.set_computer_name(computer.name.clone().into());
 
     let started = server_core::spawn(
@@ -135,6 +136,9 @@ pub fn run(data_dir: PathBuf, settings: &Settings) -> Result<(), slint::Platform
     let has_tray = APP.with(|cell| cell.borrow().as_ref().is_some_and(|a| a.tray.is_some()));
     ui.window().on_close_requested(move || {
         if has_tray {
+            // Hidden in the tray: no code left valid on a screen nobody
+            // sees, and nothing to keep up to date.
+            with_app(App::hidden);
             slint::CloseRequestResponse::HideWindow
         } else {
             let _ = slint::quit_event_loop();
@@ -165,7 +169,11 @@ fn make_tray(ui: &MainWindow) -> Option<RemotouchTray> {
     tray.on_open_app(move || {
         if let Some(ui) = weak.upgrade() {
             let _ = ui.show();
-            with_app(App::show_addresses);
+            with_app(|app| {
+                app.show_addresses();
+                app.show_devices();
+                app.start_timers();
+            });
         }
     });
     tray.on_toggle_pause(|| with_app(App::toggle_pause));
@@ -178,6 +186,29 @@ fn make_tray(ui: &MainWindow) -> Option<RemotouchTray> {
 fn wire_logic(ui: &MainWindow) {
     let logic = ui.global::<Logic>();
     logic.on_toggle_pause(|| with_app(App::toggle_pause));
+    // The title bar's own controls (SPEC.md D48). Close goes the way the
+    // OS's close button would: to the tray, or out.
+    let weak = ui.as_weak();
+    logic.on_minimize(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_minimized(true);
+        }
+    });
+    let weak = ui.as_weak();
+    logic.on_toggle_maximize(move || {
+        if let Some(ui) = weak.upgrade() {
+            let maximized = !ui.window().is_maximized();
+            ui.window().set_maximized(maximized);
+            ui.global::<AppState>().set_maximized(maximized);
+        }
+    });
+    let weak = ui.as_weak();
+    logic.on_close_window(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        }
+    });
     logic.on_open_permission_settings(|| {
         inject::request_permission();
         inject::open_permission_settings();
@@ -360,6 +391,12 @@ impl App {
         } else if !any_connected {
             self.layout_timer.stop();
         }
+    }
+
+    /// The window went to the tray.
+    fn hidden(&mut self) {
+        self.close_pairing();
+        self.minute_timer.stop();
     }
 
     fn start_timers(&mut self) {
