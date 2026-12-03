@@ -1,0 +1,52 @@
+// main.slint — the phone app's one window: the computers, the scanner
+// and the remote, inside the safe area and above the keyboard.
+
+import { Theme } from "@ui-kit/theme.slint";
+import { Phone, Actions, Page, Link, ComputerRow, KeyCap, ModKey } from "globals.slint";
+import { ComputersPage } from "computers.slint";
+import { ScannerPage } from "scanner.slint";
+import { RemotePage } from "remote.slint";
+import { SettingsSheet, PickerSheet, RemoveDialog } from "sheets.slint";
+import { Tr } from "tr.slint";
+
+export { Phone, Actions, Page, Link, ComputerRow, KeyCap, ModKey, Tr }
+
+export component RemoteWindow inherits Window {
+    title: "remotouch";
+    background: Theme.ground;
+    default-font-size: Theme.font-body;
+    preferred-width: 390px;
+    preferred-height: 844px;
+
+    // The larger of Slint's safe area and the host's own measure.
+    property <length> inset-top: max(self.safe-area-insets.top, Phone.host-inset-top);
+    property <length> inset-left: max(self.safe-area-insets.left, Phone.host-inset-left);
+    property <length> inset-right: max(self.safe-area-insets.right, Phone.host-inset-right);
+    // With the keyboard up, the page ends where the keyboard begins.
+    property <length> keyboard: self.virtual-keyboard-size.height > 0
+        ? max(0px, self.height - self.virtual-keyboard-position.y)
+        : 0px;
+    property <length> inset-bottom: max(keyboard, max(self.safe-area-insets.bottom, Phone.host-inset-bottom));
+
+    Rectangle {
+        x: root.inset-left;
+        y: root.inset-top;
+        width: root.width - root.inset-left - root.inset-right;
+        height: root.height - root.inset-top - root.inset-bottom;
+
+        if Phone.page == Page.computers: ComputersPage { }
+        if Phone.page == Page.scanner: ScannerPage { }
+        if Phone.page == Page.remote: RemotePage {
+            edge-right: root.inset-right;
+            landscape: root.width > root.height;
+        }
+    }
+
+    if Phone.settings-open: SettingsSheet {
+        bottom-inset: root.inset-bottom;
+    }
+    if Phone.picker-open: PickerSheet {
+        bottom-inset: root.inset-bottom;
+    }
+    if Phone.remove-open: RemoveDialog { }
+}

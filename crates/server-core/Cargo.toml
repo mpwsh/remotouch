@@ -1,0 +1,31 @@
+[package]
+name = "server-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch's computer side without a UI: pairing, the paired phones, and the network loop that feeds input."
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# The transport's simulator, for the end-to-end tests.
+sim = ["transport/sim"]
+
+[dependencies]
+protocol = { path = "../protocol" }
+transport = { path = "../transport", features = ["server"] }
+inject = { path = "../inject" }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+rand.workspace = true
+crossbeam-channel.workspace = true
+thiserror.workspace = true
+if-addrs = "0.15"
+
+[dev-dependencies]
+transport = { path = "../transport", features = ["sim"] }
+env_logger.workspace = true

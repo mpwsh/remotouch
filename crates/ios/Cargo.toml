@@ -1,0 +1,87 @@
+[package]
+name = "ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "remotouch for iPhone: the host around the shared phone UI."
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "remotouch"
+path = "src/main.rs"
+
+[dependencies]
+remote-ui = { path = "../remote-ui" }
+protocol = { path = "../protocol" }
+slint.workspace = true
+log = { workspace = true, features = ["std"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "NSArray",
+  "NSDictionary",
+  "NSError",
+  "NSFileManager",
+  "NSNotification",
+  "NSObject",
+  "NSOperation",
+  "NSPathUtilities",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "UIApplication",
+  "UIDevice",
+  "UIFeedbackGenerator",
+  "UIGeometry",
+  "UIImpactFeedbackGenerator",
+  "UIPasteboard",
+  "UIResponder",
+  "UIScene",
+  "UISelectionFeedbackGenerator",
+  "UIStatusBarManager",
+  "UIView",
+  "UIViewController",
+  "UIWindow",
+  "UIWindowScene",
+  "UIWindowSceneGeometry",
+  "UIOrientation",
+] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "dispatch2",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "AVAnimation",
+  "AVCaptureDevice",
+  "AVCaptureInput",
+  "AVCaptureMetadataOutput",
+  "AVCaptureOutputBase",
+  "AVCaptureSession",
+  "AVCaptureVideoPreviewLayer",
+  "AVMediaFormat",
+  "AVMetadataObject",
+] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "CALayer",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "CFCGTypes",
+] }

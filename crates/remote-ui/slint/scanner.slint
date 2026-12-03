@@ -1,0 +1,133 @@
+// scanner.slint — adding a computer: the camera looks for the code in
+// the square; the host draws the camera's picture there, over the app.
+
+import { Theme } from "@ui-kit/theme.slint";
+import { Btn, ButtonKind, IconBtn } from "@ui-kit/widgets.slint";
+import { IconSet, IconDisplay } from "@lucide";
+import { Phone, Actions } from "globals.slint";
+import { Tr } from "tr.slint";
+
+// The viewfinder, a square. Its place on the screen goes to the host,
+// which shows the camera there.
+component Finder inherits Rectangle {
+    border-radius: Theme.radius-xl;
+    background: #000000;
+    border-width: 1px;
+    border-color: Theme.hairline-strong;
+    clip: true;
+
+    function report() {
+        Actions.scanner-shown(self.absolute-position.x, self.absolute-position.y, self.width, self.height);
+    }
+    init => { self.report(); }
+    changed width => { self.report(); }
+    changed height => { self.report(); }
+    changed absolute-position => { self.report(); }
+
+    if Phone.camera-denied: VerticalLayout {
+        padding: Theme.s5;
+        spacing: Theme.s3;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            IconDisplay {
+                icon: IconSet.Camera;
+                size: 32px;
+                stroke: Theme.text-dim;
+                stroke-width: 1.75;
+            }
+        }
+        Text {
+            text: Tr.phone-camera-denied;
+            color: Theme.text-dim;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Btn {
+                text: Tr.phone-open-settings;
+                clicked => { Actions.open-app-settings(); }
+            }
+        }
+    }
+}
+
+component Close inherits HorizontalLayout {
+    spacing: Theme.s2;
+    IconBtn {
+        icon: IconSet.X;
+        label: Tr.close;
+        size: 44px;
+        clicked => { Actions.close-scanner(); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+component Words inherits VerticalLayout {
+    spacing: Theme.s4;
+    Text {
+        text: Tr.phone-add-computer;
+        color: Theme.text;
+        font-size: Theme.font-display;
+        font-weight: 700;
+    }
+    Text {
+        text: Tr.phone-scan-hint;
+        color: Theme.text-dim;
+        font-size: Theme.font-large;
+        wrap: word-wrap;
+    }
+}
+
+component Notice inherits Text {
+    text: Phone.notice;
+    color: Theme.accent;
+    font-size: Theme.font-body;
+    wrap: word-wrap;
+}
+
+component PasteLink inherits Btn {
+    text: Tr.phone-paste-link;
+    icon: IconSet.ClipboardPaste;
+    has-icon: true;
+    kind: ButtonKind.secondary;
+    tall: true;
+    clicked => { Actions.paste-link(); }
+}
+
+export component ScannerPage inherits Rectangle {
+    property <bool> landscape: self.width > self.height;
+
+    // Upright: the square as wide as the page, under the words.
+    if !root.landscape: VerticalLayout {
+        padding: Theme.s5;
+        padding-top: Theme.s3;
+        spacing: Theme.s4;
+        Close { }
+        Words { }
+        Finder { height: self.width; }
+        if Phone.notice != "": Notice { horizontal-alignment: center; }
+        Rectangle { vertical-stretch: 1; }
+        PasteLink { horizontal-stretch: 1; }
+    }
+
+    // On its side: the words on the left, the square as tall as the
+    // page on the right.
+    if root.landscape: HorizontalLayout {
+        padding: Theme.s4;
+        padding-top: Theme.s2;
+        spacing: Theme.s5;
+        VerticalLayout {
+            spacing: Theme.s3;
+            horizontal-stretch: 1;
+            Close { }
+            Words { }
+            if Phone.notice != "": Notice { }
+            Rectangle { vertical-stretch: 1; }
+            PasteLink { }
+        }
+        Finder { width: self.height; }
+    }
+}

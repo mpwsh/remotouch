@@ -1,0 +1,21 @@
+[package]
+name = "remote-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch's phone UI (Slint) and its wiring, shared by the phone hosts."
+
+[lints]
+workspace = true
+
+[dependencies]
+remote-core = { path = "../remote-core" }
+protocol = { path = "../protocol" }
+transport = { path = "../transport" }
+i18n = { path = "../i18n" }
+slint.workspace = true
+log.workspace = true
+
+[build-dependencies]
+ui-kit = { path = "../ui-kit" }
+slint-build.workspace = true

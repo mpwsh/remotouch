@@ -1,0 +1,128 @@
+// globals.slint — what the host (Rust) sets, and what the screens ask
+// of it. The screens hold no logic beyond layout and touch plumbing.
+
+export enum Page { computers, scanner, remote }
+
+/// The connection, as the remote screen shows it.
+export enum Link { connecting, connected, reconnecting, failed }
+
+/// A saved computer, worded by the host.
+export struct ComputerRow {
+    name: string,
+    /// "macOS 14.5 · Last used 2 hours ago"
+    detail: string,
+}
+
+/// A key on the strip. `glyph`: 0 = show the label, else an icon
+/// (keys.slint, `Glyph`).
+export struct KeyCap {
+    label: string,
+    glyph: int,
+    /// Drawn dim: the Custom page's add button.
+    dim: bool,
+}
+
+/// A sticky modifier; `level`: 0 off, 1 for the next key, 2 locked.
+export struct ModKey {
+    label: string,
+    glyph: int,
+    level: int,
+}
+
+export global Phone {
+    in property <Page> page: Page.computers;
+
+    // Insets the host measured itself (UIKit's safe area): the screens
+    // keep clear of the larger of these and Slint's own.
+    in property <length> host-inset-top;
+    in property <length> host-inset-bottom;
+    in property <length> host-inset-left;
+    in property <length> host-inset-right;
+
+    // ── Computers ────────────────────────────────────────────────
+    in property <[ComputerRow]> computers;
+    /// Something went wrong with the last scan or connection.
+    in property <string> notice;
+
+    // ── Scanner ──────────────────────────────────────────────────
+    in property <bool> camera-denied;
+
+    // ── Remote ───────────────────────────────────────────────────
+    in property <string> computer-name;
+    in property <Link> link: Link.connecting;
+    /// Why the connection failed, when `link` is `failed`.
+    in property <string> failure;
+    in property <bool> paused;
+    // Keyboard down: the page tabs and the current page's keys.
+    in property <[string]> pages;
+    in-out property <int> page-index;
+    in property <[KeyCap]> keys;
+    // Keyboard up: the modifiers and the keys the keyboard lacks.
+    in property <[ModKey]> modifiers;
+    in property <[KeyCap]> typing-keys;
+    /// The hidden field the keyboard types into (remote-core::live).
+    in-out property <string> live-text;
+
+    // ── Sheets ───────────────────────────────────────────────────
+    in property <bool> settings-open;
+    in-out property <float> pointer-speed: 1.0;
+    in-out property <bool> natural-scroll: true;
+    in-out property <bool> vibration: true;
+    in-out property <string> phone-name;
+    // The custom button editor.
+    in property <bool> picker-open;
+    /// Editing a button that exists (else adding one).
+    in property <bool> picker-editing;
+    /// The shortcut's modifiers; `level` 2 when on.
+    in property <[ModKey]> picker-mods;
+    /// The shortcut so far, "Ctrl+]"; empty until it has a key.
+    in property <string> picker-combo;
+    /// Keys and shortcuts to pick from, and which key is picked (-1).
+    in property <[KeyCap]> picker-keys;
+    in property <int> picker-selected: -1;
+    /// What the keyboard typed in the key field.
+    in-out property <string> picker-typed;
+    in property <bool> remove-open;
+    in property <string> remove-title;
+}
+
+export global Actions {
+    // Computers
+    callback open-computer(int);
+    callback add-computer();
+    callback remove-computer(int);
+    callback confirm-remove();
+    callback cancel-remove();
+    // Scanner
+    callback scanner-shown(length, length, length, length);
+    callback paste-link();
+    callback close-scanner();
+    callback open-app-settings();
+    // Remote
+    callback back();
+    callback retry();
+    callback pad-down(length, length);
+    callback pad-move(length, length);
+    callback pad-up();
+    callback pad-cancel();
+    callback strip-down(length);
+    callback strip-move(length);
+    callback strip-up();
+    callback mouse-button(bool, bool);
+    callback modifier(int);
+    callback show-page(int);
+    callback key(int, bool);
+    callback typing-key(int, bool);
+    callback live-edited(string, string);
+    callback live-accepted();
+    // Sheets
+    callback open-settings();
+    callback close-settings();
+    callback settings-changed();
+    callback pick(int);
+    callback picker-mod(int);
+    callback picker-typed-key(string);
+    callback picker-save();
+    callback picker-remove();
+    callback close-picker();
+}

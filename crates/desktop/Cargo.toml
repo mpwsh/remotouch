@@ -1,0 +1,31 @@
+[package]
+name = "desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch for the computer: the window, the tray, and the server it runs."
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "remotouch"
+path = "src/main.rs"
+
+[dependencies]
+server-core = { path = "../server-core" }
+inject = { path = "../inject" }
+protocol = { path = "../protocol" }
+i18n = { path = "../i18n" }
+slint = { workspace = true, features = ["system-tray"] }
+log.workspace = true
+env_logger.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
+qrcode = { version = "0.15", default-features = false }
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+
+[build-dependencies]
+ui-kit = { path = "../ui-kit" }
+slint-build.workspace = true

@@ -1,0 +1,3 @@
+/* The permission prompts (Info.plist), in this language. */
+"NSCameraUsageDescription" = "remotouch usa la cámara para escanear el código de tu computadora.";
+"NSLocalNetworkUsageDescription" = "remotouch se conecta a tu computadora en esta red.";

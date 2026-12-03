@@ -1,0 +1,92 @@
+// keys.slint — glyphs and key caps for the strip.
+
+import { Theme } from "@ui-kit/theme.slint";
+import { IconSet, IconDisplay, Icon } from "@lucide";
+
+// The icon for a glyph number (remote-core's `Glyph`, in order).
+export component Glyph inherits Rectangle {
+    in property <int> glyph;
+    in property <brush> ink: Theme.text;
+    in property <length> size: 20px;
+    width: size;
+    height: size;
+    IconDisplay {
+        size: root.size;
+        stroke: root.ink;
+        stroke-width: 2;
+        icon: root.glyph == 1 ? IconSet.ArrowLeft
+            : root.glyph == 2 ? IconSet.ArrowRight
+            : root.glyph == 3 ? IconSet.ArrowUp
+            : root.glyph == 4 ? IconSet.ArrowDown
+            : root.glyph == 5 ? IconSet.CornerDownLeft
+            : root.glyph == 6 ? IconSet.Delete
+            : root.glyph == 7 ? IconSet.SkipBack
+            : root.glyph == 8 ? IconSet.Play
+            : root.glyph == 9 ? IconSet.SkipForward
+            : root.glyph == 10 ? IconSet.Volume1
+            : root.glyph == 11 ? IconSet.Volume2
+            : root.glyph == 12 ? IconSet.VolumeX
+            : root.glyph == 13 ? IconSet.Command
+            : root.glyph == 14 ? IconSet.Option
+            : IconSet.Plus;
+    }
+}
+
+// A key cap: an icon or a short label. Reports press and release, so
+// held keys can repeat.
+export component Cap inherits Rectangle {
+    in property <string> label;
+    in property <int> glyph;
+    in property <bool> dim: false;
+    /// 0 plain, 1 lit (for the next key), 2 locked.
+    in property <int> level: 0;
+    /// The cap's colour when off; a sheet's caps sit on `raised`.
+    in property <brush> plain: Theme.raised;
+    callback down();
+    callback up();
+
+    property <bool> lit: level > 0;
+    property <brush> ink: level == 2 ? Theme.on-accent
+        : level == 1 ? Theme.accent
+        : dim ? Theme.text-faint
+        : Theme.text;
+
+    height: 44px;
+    min-width: 44px;
+    preferred-width: glyph == 0 ? max(44px, text.preferred-width + 2 * Theme.s3) : 44px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-s + 2px;
+    background: level == 2 ? Theme.accent
+        : level == 1 ? Theme.accent-soft
+        : touch.pressed ? Theme.pressed
+        : root.plain;
+    border-width: level == 1 ? 1px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: 100ms; }
+
+    accessible-role: button;
+    accessible-label: label;
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.down();
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.up();
+            }
+        }
+    }
+    if glyph != 0: Glyph {
+        glyph: root.glyph;
+        ink: root.ink;
+    }
+    text := Text {
+        visible: root.glyph == 0;
+        text: root.label;
+        color: root.ink;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

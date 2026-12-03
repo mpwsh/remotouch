@@ -1,0 +1,367 @@
+// remote.slint — the remote (SPEC.md §7.1): the touchpad with its
+// scroll strip and click buttons, and the keys strip under it.
+
+import { Theme } from "@ui-kit/theme.slint";
+import { Btn, ButtonKind, Dot, IconBtn } from "@ui-kit/widgets.slint";
+import { IconSet, IconDisplay } from "@lucide";
+import { Phone, Actions, Link } from "globals.slint";
+import { Cap, Glyph } from "keys.slint";
+import { Tr } from "tr.slint";
+
+component TopBar inherits HorizontalLayout {
+    spacing: Theme.s2;
+    height: 44px;
+    IconBtn {
+        icon: IconSet.ChevronLeft;
+        label: Tr.phone-back;
+        size: 44px;
+        clicked => { Actions.back(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 1px;
+        Text {
+            text: Phone.computer-name;
+            color: Theme.text;
+            font-size: Theme.font-large;
+            font-weight: 600;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Dot { lit: Phone.link == Link.connected; }
+            }
+            Text {
+                text: Phone.link == Link.connecting ? Tr.phone-connecting
+                    : Phone.link == Link.reconnecting ? Tr.phone-reconnecting
+                    : Phone.paused ? Tr.phone-paused
+                    : "";
+                color: Theme.text-faint;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+    }
+    IconBtn {
+        icon: IconSet.Settings;
+        label: Tr.phone-settings;
+        size: 44px;
+        clicked => { Actions.open-settings(); }
+    }
+}
+
+// The scroll strip on the pad's right edge. Its touch area runs on
+// past what is drawn, to the screen's edge, so a thumb can find it by
+// the phone's side without looking.
+component ScrollStrip inherits Rectangle {
+    /// From the strip's right edge to the screen's.
+    in property <length> reach;
+    width: 44px;
+    border-radius: Theme.radius-l;
+    background: touch.pressed ? Theme.pressed : Theme.raised;
+    animate background { duration: 100ms; }
+    accessible-role: none;
+    accessible-label: Tr.phone-scroll;
+
+    // Grip lines, a hint that it moves up and down.
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        for i in 3: HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.text-faint;
+            }
+        }
+    }
+    touch := TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width + root.reach;
+        height: parent.height;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                Actions.strip-down(self.mouse-y);
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Actions.strip-up();
+            }
+        }
+        moved => {
+            if self.pressed { Actions.strip-move(self.mouse-y); }
+        }
+    }
+}
+
+// A click button under the pad.
+component ClickButton inherits Rectangle {
+    in property <bool> left;
+    height: 52px;
+    background: touch.pressed ? Theme.pressed : transparent;
+    animate background { duration: 80ms; }
+    accessible-role: button;
+    accessible-label: left ? Tr.phone-left-click : Tr.phone-right-click;
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                Actions.mouse-button(root.left, true);
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                Actions.mouse-button(root.left, false);
+            }
+        }
+    }
+}
+
+component Pad inherits Rectangle {
+    /// From the pad's right edge to the screen's.
+    in property <length> reach;
+    border-radius: Theme.radius-xl;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    // No clip: the scroll strip's touch area reaches out past the pad.
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: Theme.s2;
+            padding-bottom: 0;
+            spacing: Theme.s2;
+            surface := Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                // Where the finger is: feedback that the pad is live.
+                if pad.pressed: Rectangle {
+                    x: pad.mouse-x - 28px;
+                    y: pad.mouse-y - 28px;
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 28px;
+                    background: Theme.accent-soft;
+                    border-width: 1px;
+                    border-color: #FFB54759;
+                }
+                pad := TouchArea {
+                    enabled: Phone.link == Link.connected;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            Actions.pad-down(self.mouse-x, self.mouse-y);
+                        } else if event.kind == PointerEventKind.up {
+                            Actions.pad-up();
+                        } else if event.kind == PointerEventKind.cancel {
+                            Actions.pad-cancel();
+                        }
+                    }
+                    moved => {
+                        if self.pressed { Actions.pad-move(self.mouse-x, self.mouse-y); }
+                    }
+                }
+            }
+            ScrollStrip { reach: root.reach + Theme.s2; }
+        }
+        HorizontalLayout {
+            padding: Theme.s2;
+            spacing: Theme.s2;
+            vertical-stretch: 0;
+            Rectangle {
+                height: 52px;
+                border-radius: Theme.radius-l;
+                background: Theme.raised;
+                clip: true;
+                ClickButton { left: true; }
+            }
+            Rectangle {
+                height: 52px;
+                border-radius: Theme.radius-l;
+                background: Theme.raised;
+                clip: true;
+                ClickButton { left: false; }
+            }
+        }
+    }
+
+    // Not connected: say why, over the pad.
+    if Phone.link != Link.connected: Rectangle {
+        border-radius: root.border-radius;
+        background: #16191FE6;
+        VerticalLayout {
+            padding: Theme.s5;
+            spacing: Theme.s3;
+            alignment: center;
+            Text {
+                text: Phone.link == Link.connecting ? Tr.phone-connecting
+                    : Phone.link == Link.reconnecting ? Tr.phone-reconnecting
+                    : Phone.failure;
+                color: Phone.link == Link.failed ? Theme.text : Theme.text-dim;
+                font-size: Theme.font-large;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if Phone.link == Link.failed: HorizontalLayout {
+                alignment: center;
+                Btn {
+                    text: Tr.phone-try-again;
+                    kind: ButtonKind.primary;
+                    tall: true;
+                    clicked => { Actions.retry(); }
+                }
+            }
+        }
+    }
+}
+
+// The page tabs of the keys strip.
+component PageTabs inherits Flickable {
+    height: 32px;
+    content-width: tabs.preferred-width;
+    interactive: tabs.preferred-width > self.width;
+    tabs := HorizontalLayout {
+        spacing: Theme.s1;
+        for name[i] in Phone.pages: Rectangle {
+            property <bool> current: i == Phone.page-index;
+            width: label.preferred-width + 2 * Theme.s3;
+            border-radius: 16px;
+            background: current ? Theme.pressed : transparent;
+            label := Text {
+                text: name;
+                color: parent.current ? Theme.text : Theme.text-dim;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                clicked => { Actions.show-page(i); }
+            }
+        }
+    }
+}
+
+// Under the pad. Keyboard down: the page tabs and that page's keys.
+// Keyboard up: the computer's modifiers and the keys the phone's
+// keyboard lacks. The keyboard button stays bottom right in both.
+component KeysStrip inherits VerticalLayout {
+    spacing: Theme.s2;
+    out property <bool> typing: field.has-focus;
+
+    if !root.typing: PageTabs { }
+    HorizontalLayout {
+        spacing: Theme.s2;
+        height: 44px;
+        // The modifiers stay put; the keys scroll.
+        if root.typing: HorizontalLayout {
+            spacing: Theme.s2;
+            for m[i] in Phone.modifiers: Cap {
+                label: m.label;
+                glyph: m.glyph;
+                level: m.level;
+                down => { Actions.modifier(i); }
+            }
+        }
+        if root.typing: Rectangle {
+            width: 1px;
+            background: Theme.hairline;
+        }
+        Flickable {
+            horizontal-stretch: 1;
+            content-width: row.preferred-width;
+            interactive: row.preferred-width > self.width;
+            row := HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: start;
+                for k[i] in root.typing ? Phone.typing-keys : Phone.keys: Cap {
+                    label: k.label;
+                    glyph: k.glyph;
+                    dim: k.dim;
+                    down => {
+                        if root.typing {
+                            Actions.typing-key(i, true);
+                        } else {
+                            Actions.key(i, true);
+                        }
+                    }
+                    up => {
+                        if root.typing {
+                            Actions.typing-key(i, false);
+                        } else {
+                            Actions.key(i, false);
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 44px;
+            // The field the keyboard types into: there to hold focus,
+            // never seen. Every change goes as keys (remote-core::live).
+            // No autocorrect, suggestions or capitals: they would
+            // rewrite what was already sent.
+            field := TextInput {
+                x: 0;
+                y: 0;
+                width: 1px;
+                height: 1px;
+                color: transparent;
+                selection-background-color: transparent;
+                selection-foreground-color: transparent;
+                text-cursor-width: 0px;
+                single-line: true;
+                text <=> Phone.live-text;
+                input-method-hints: {
+                    capitalization: CapitalizationMode.none,
+                    auto-correct: false,
+                    auto-complete: false,
+                };
+                edited => { Actions.live-edited(self.text, self.preedit-text); }
+                accepted => { Actions.live-accepted(); }
+                // The cursor stays at the end, where the computer's is:
+                // focused from code it would start before the sentinel,
+                // and a reset from Rust can leave it mid-text.
+                changed text => { self.to-end(); }
+                function to-end() {
+                    self.set-selection-offsets(2147483647, 2147483647);
+                }
+            }
+            IconBtn {
+                icon: root.typing ? IconSet.KeyboardOff : IconSet.Keyboard;
+                label: root.typing ? Tr.phone-hide-keyboard : Tr.phone-show-keyboard;
+                active: root.typing;
+                size: 44px;
+                clicked => {
+                    if root.typing {
+                        field.clear-focus();
+                    } else {
+                        field.focus();
+                        field.to-end();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component RemotePage inherits VerticalLayout {
+    /// From the page's right edge to the screen's (the safe area).
+    in property <length> edge-right;
+    /// The window is wider than tall.
+    in property <bool> landscape;
+    padding: Theme.s3;
+    padding-top: Theme.s1;
+    spacing: Theme.s3;
+
+    TopBar { }
+    // In landscape the keyboard leaves no room for the pad: it goes
+    // until the keyboard does.
+    if !root.landscape || !keys.typing: Pad {
+        reach: Theme.s3 + root.edge-right;
+        vertical-stretch: 1;
+        min-height: root.landscape ? 96px : 140px;
+    }
+    if root.landscape && keys.typing: Rectangle { vertical-stretch: 1; }
+    keys := KeysStrip { }
+}

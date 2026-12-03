@@ -1,0 +1,302 @@
+// sheets.slint — what slides up over the remote: settings, making a
+// custom button, and confirming a removal.
+
+import { Theme } from "@ui-kit/theme.slint";
+import { Btn, ButtonKind, Card, IconBtn, Range, Toggle } from "@ui-kit/widgets.slint";
+import { IconSet } from "@lucide";
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Phone, Actions } from "globals.slint";
+import { Cap, Glyph } from "keys.slint";
+import { Tr } from "tr.slint";
+
+// A sheet from the bottom; tapping the dimmed part closes it.
+component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <length> bottom-inset;
+    in property <length> sheet-height: body.preferred-height + bottom-inset;
+    callback dismiss();
+    background: Theme.scrim;
+    // On its side the phone is short: a narrower sheet, tighter inside.
+    property <bool> landscape: root.width > root.height;
+    TouchArea { clicked => { root.dismiss(); } }
+    panel := Rectangle {
+        width: min(root.width, 560px);
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height;
+        height: min(root.sheet-height, root.height - (root.landscape ? 16px : 48px));
+        background: Theme.raised;
+        border-top-left-radius: Theme.radius-xl;
+        border-top-right-radius: Theme.radius-xl;
+        TouchArea { }
+        body := VerticalLayout {
+            padding: root.landscape ? Theme.s3 : Theme.s5;
+            padding-bottom: (root.landscape ? Theme.s3 : Theme.s5) + root.bottom-inset;
+            spacing: root.landscape ? Theme.s2 : Theme.s4;
+            HorizontalLayout {
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconBtn {
+                    icon: IconSet.X;
+                    label: Tr.close;
+                    size: 44px;
+                    clicked => { root.dismiss(); }
+                }
+            }
+            @children
+        }
+    }
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: Theme.s3;
+    min-height: 44px;
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.font-large;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+    @children
+}
+
+export component SettingsSheet inherits Sheet {
+    title: Tr.phone-settings;
+    dismiss => { Actions.close-settings(); }
+
+    // Scrolls when the sheet is shorter than its rows (on its side).
+    Flickable {
+        vertical-stretch: 1;
+        preferred-height: rows.preferred-height;
+        content-height: rows.preferred-height;
+        interactive: rows.preferred-height > self.height;
+        rows := VerticalLayout {
+            spacing: Theme.s4;
+            VerticalLayout {
+                spacing: Theme.s2;
+                Text {
+                    text: Tr.phone-pointer-speed;
+                    color: Theme.text;
+                    font-size: Theme.font-large;
+                }
+                Range {
+                    minimum: 0.5;
+                    maximum: 2.0;
+                    label: Tr.phone-pointer-speed;
+                    value <=> Phone.pointer-speed;
+                    released => { Actions.settings-changed(); }
+                }
+            }
+            SettingRow {
+                label: Tr.phone-natural-scroll;
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        label: Tr.phone-natural-scroll;
+                        checked <=> Phone.natural-scroll;
+                        toggled => { Actions.settings-changed(); }
+                    }
+                }
+            }
+            SettingRow {
+                label: Tr.phone-vibration;
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        label: Tr.phone-vibration;
+                        checked <=> Phone.vibration;
+                        toggled => { Actions.settings-changed(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: Theme.s2;
+                Text {
+                    text: Tr.phone-name;
+                    color: Theme.text;
+                    font-size: Theme.font-large;
+                }
+                LineEdit {
+                    text <=> Phone.phone-name;
+                    accepted => { Actions.settings-changed(); }
+                    edited => { Actions.settings-changed(); }
+                }
+            }
+        }
+    }
+}
+
+// A custom button: a shortcut built from modifiers and a typed or
+// picked key, or a key or shortcut picked as it is.
+export component PickerSheet inherits Sheet {
+    title: Tr.phone-custom-title;
+    sheet-height: 640px;
+    dismiss => { Actions.close-picker(); }
+
+    HorizontalLayout {
+        spacing: Theme.s2;
+        for m[i] in Phone.picker-mods: Cap {
+            label: m.label;
+            glyph: 0;
+            level: m.level;
+            plain: Theme.pressed;
+            horizontal-stretch: 1;
+            down => { Actions.picker-mod(i); }
+        }
+    }
+
+    // The key: tap to type one on the keyboard. It shows the whole
+    // shortcut once there is a key.
+    Rectangle {
+        height: 56px;
+        border-radius: Theme.radius-m;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: typed.has-focus ? Theme.accent : Theme.hairline;
+        typed := TextInput {
+            x: 0;
+            y: 0;
+            width: 1px;
+            height: 1px;
+            color: transparent;
+            selection-background-color: transparent;
+            selection-foreground-color: transparent;
+            text-cursor-width: 0px;
+            single-line: true;
+            text <=> Phone.picker-typed;
+            input-method-hints: {
+                capitalization: CapitalizationMode.none,
+                auto-correct: false,
+                auto-complete: false,
+            };
+            edited => {
+                Actions.picker-typed-key(self.text);
+                self.clear-focus();
+            }
+        }
+        TouchArea {
+            clicked => { typed.focus(); }
+        }
+        Text {
+            text: Phone.picker-combo != "" ? Phone.picker-combo : Tr.phone-custom-type;
+            color: Phone.picker-combo != "" ? Theme.text : Theme.text-faint;
+            font-size: Phone.picker-combo != "" ? Theme.font-title : Theme.font-large;
+            font-weight: Phone.picker-combo != "" ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Text {
+        text: Tr.phone-custom-or-pick;
+        color: Theme.text-dim;
+        font-size: Theme.font-small;
+        font-weight: 600;
+    }
+    ListView {
+        vertical-stretch: 1;
+        min-height: 52px;
+        mouse-drag-pan-enabled: true;
+        for k[i] in Phone.picker-keys: Rectangle {
+            height: 52px;
+            border-radius: Theme.radius-s;
+            background: i == Phone.picker-selected ? Theme.accent-soft
+                : touch.pressed ? Theme.pressed
+                : transparent;
+            touch := TouchArea {
+                clicked => { Actions.pick(i); }
+            }
+            HorizontalLayout {
+                padding-left: Theme.s2;
+                spacing: Theme.s3;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: Theme.radius-s;
+                        background: Theme.pressed;
+                        if k.glyph != 0: Glyph { glyph: k.glyph; size: 18px; }
+                    }
+                }
+                Text {
+                    text: k.label;
+                    color: i == Phone.picker-selected ? Theme.accent : Theme.text;
+                    font-size: Theme.font-large;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.s2;
+        if Phone.picker-editing: Btn {
+            text: Tr.phone-remove;
+            kind: ButtonKind.danger;
+            tall: true;
+            clicked => { Actions.picker-remove(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Btn {
+            text: Tr.phone-custom-save;
+            kind: ButtonKind.primary;
+            tall: true;
+            enabled: Phone.picker-combo != "";
+            clicked => { Actions.picker-save(); }
+        }
+    }
+}
+
+export component RemoveDialog inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { clicked => { Actions.cancel-remove(); } }
+    Card {
+        width: min(340px, root.width - 2 * Theme.s5);
+        height: body.preferred-height;
+        background: Theme.raised;
+        border-radius: Theme.radius-xl;
+        TouchArea { }
+        body := VerticalLayout {
+            padding: Theme.s5;
+            spacing: Theme.s3;
+            Text {
+                text: Phone.remove-title;
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: Tr.phone-remove-body;
+                color: Theme.text-dim;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: Theme.s2;
+                padding-top: Theme.s2;
+                Btn {
+                    text: Tr.cancel;
+                    kind: ButtonKind.secondary;
+                    tall: true;
+                    horizontal-stretch: 1;
+                    clicked => { Actions.cancel-remove(); }
+                }
+                Btn {
+                    text: Tr.phone-remove;
+                    kind: ButtonKind.danger;
+                    tall: true;
+                    horizontal-stretch: 1;
+                    clicked => { Actions.confirm-remove(); }
+                }
+            }
+        }
+    }
+}

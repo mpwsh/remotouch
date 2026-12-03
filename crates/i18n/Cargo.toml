@@ -1,0 +1,18 @@
+[package]
+name = "i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch's translations (Fluent), shared by the computer and phone apps."
+
+[lints]
+workspace = true
+
+[dependencies]
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+log.workspace = true
+
+[dev-dependencies]
+fluent-syntax = "0.12"

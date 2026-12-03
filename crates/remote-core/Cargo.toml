@@ -1,0 +1,25 @@
+[package]
+name = "remote-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch's phone side without a UI: gestures, typing, the keys strip, saved computers and the connection."
+
+[lints]
+workspace = true
+
+[dependencies]
+protocol = { path = "../protocol" }
+transport = { path = "../transport" }
+i18n = { path = "../i18n" }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+crossbeam-channel.workspace = true
+
+[dev-dependencies]
+rand.workspace = true
+server-core = { path = "../server-core" }
+inject = { path = "../inject" }
+env_logger.workspace = true

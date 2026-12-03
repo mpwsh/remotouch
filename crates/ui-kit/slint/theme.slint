@@ -1,0 +1,59 @@
+// theme.slint — remotouch's one theme: dark, like a remote control,
+// with an amber accent like the light on one.
+//
+// Contrast, measured (WCAG, against surface / raised):
+//   text 15.2 / 13.6 · text-dim 7.7 / 6.9 · text-faint 5.3 / 4.8
+//   accent 10.0 / 9.0 · live 10.1 / 9.0 · danger 7.7 / 6.9
+//   on-accent on accent 10.6
+// text-faint is for secondary details only, never for anything the
+// reader must act on.
+
+export global Theme {
+    // ── Surfaces, back to front ──────────────────────────────────
+    out property <color> ground: #0D0F13;
+    out property <color> surface: #16191F;
+    out property <color> raised: #1F232A;
+    out property <color> pressed: #2A2F38;
+    out property <color> hairline: #FFFFFF14;
+    out property <color> hairline-strong: #FFFFFF26;
+    out property <color> scrim: #000000B3;
+
+    // ── Text ─────────────────────────────────────────────────────
+    out property <color> text: #ECEEF2;
+    out property <color> text-dim: #A6ACB8;
+    out property <color> text-faint: #878E9A;
+
+    // ── Accent and states ────────────────────────────────────────
+    out property <color> accent: #FFB547;
+    out property <color> accent-pressed: #E89C2C;
+    out property <color> accent-soft: #FFB54724;
+    out property <color> on-accent: #1A1204;
+    out property <color> live: #4ADE80;
+    out property <color> danger: #FF8A80;
+    out property <color> danger-soft: #FF8A801F;
+
+    // ── Shape ────────────────────────────────────────────────────
+    // Nested surfaces are concentric: outer = inner + padding.
+    out property <length> radius-s: 8px;
+    out property <length> radius-m: 12px;
+    out property <length> radius-l: 16px;
+    out property <length> radius-xl: 24px;
+
+    // ── Spacing (a 4 px grid) ────────────────────────────────────
+    out property <length> s1: 4px;
+    out property <length> s2: 8px;
+    out property <length> s3: 12px;
+    out property <length> s4: 16px;
+    out property <length> s5: 24px;
+    out property <length> s6: 32px;
+
+    // ── Type ─────────────────────────────────────────────────────
+    out property <length> font-small: 12px;
+    out property <length> font-body: 14px;
+    out property <length> font-large: 16px;
+    out property <length> font-title: 20px;
+    out property <length> font-display: 26px;
+
+    // ── Motion ───────────────────────────────────────────────────
+    out property <duration> quick: 150ms;
+}

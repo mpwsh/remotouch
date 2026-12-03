@@ -1,0 +1,3 @@
+/* The permission prompts (Info.plist), in this language. */
+"NSCameraUsageDescription" = "O remotouch usa a câmera para ler o código de pareamento do seu computador.";
+"NSLocalNetworkUsageDescription" = "O remotouch se conecta ao seu computador nesta rede.";

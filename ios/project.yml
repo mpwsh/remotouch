@@ -1,0 +1,131 @@
+# remotouch's iPhone app as an Xcode project, for XcodeGen.
+#
+# `xcodegen generate` (ios/run.sh runs it) writes remotouch.xcodeproj
+# and Generated/Info.plist from this file; neither is committed. There
+# is no Swift or Objective-C: the app is crates/ios, built by cargo in
+# the "Build the app with cargo" phase below, which puts the binary
+# where Xcode expects the app's executable. Everything else here is
+# what an iOS app bundle has to declare.
+#
+# Machine-specific settings (the signing team, another bundle id) live
+# in Config/Local.xcconfig, which Config/Base.xcconfig includes when it
+# exists — copy Config/Local.xcconfig.example.
+
+name: remotouch
+
+options:
+  bundleIdPrefix: dev.remotouch
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+settings:
+  base:
+    # The cargo phase reads the whole repository and writes target/;
+    # Xcode 15+ sandboxes script phases unless told otherwise.
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  remotouch:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    scheme: {}
+
+    settings:
+      base:
+        PRODUCT_NAME: remotouch
+        PRODUCT_BUNDLE_IDENTIFIER: $(REMOTOUCH_BUNDLE_ID)
+        # iPhone only; an iPad runs it in its iPhone frame.
+        TARGETED_DEVICE_FAMILY: "1"
+        # Every iPhone that runs iOS 17 and the simulator on Apple
+        # silicon are arm64; the cargo phase builds exactly that.
+        ARCHS: arm64
+        # MARKETING_VERSION / CURRENT_PROJECT_VERSION come from
+        # Config/Version.xcconfig (ios/run.sh writes it from the
+        # workspace's version); set here they would override it.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+      configs:
+        Release:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+
+    sources:
+      - path: Resources/Assets.xcassets
+      # The permission prompts in the app's other languages.
+      - path: Resources/en.lproj
+      - path: Resources/es.lproj
+      - path: Resources/pt-BR.lproj
+      # The privacy manifest: the "required reason" APIs the binary
+      # calls. App Store Connect refuses an upload without it.
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: remotouch
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations:
+          - en
+          - es
+          - pt-BR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        # The scene life cycle, which iOS 27 requires to launch at all:
+        # Slint's winit backend provides the delegate (Slint ≥ 1.18).
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Slint
+                UISceneDelegateClassName: SlintWindowSceneDelegate
+        # The app's background colour while it starts, not white.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # Upright, or on its side to lie flat as a touchpad (SPEC.md
+        # §7). Not upside down: an iPhone's home bar would be on top.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Dark only: dark keyboard, dark system sheets, light status bar.
+        UIUserInterfaceStyle: Dark
+        UIViewControllerBasedStatusBarAppearance: false
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        # 120 Hz on ProMotion iPhones (otherwise capped at 60): the
+        # pointer follows the finger at the screen's rate.
+        CADisableMinimumFrameDurationOnPhone: true
+        NSCameraUsageDescription: remotouch uses the camera to scan the pairing code on your computer.
+        NSLocalNetworkUsageDescription: remotouch connects to your computer on this network.
+        # Export compliance: standard algorithms only (TLS 1.3 through
+        # rustls/ring), so no documentation is required outside France.
+        ITSAppUsesNonExemptEncryption: false
+        # Documents (the log) as the app's folder in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+
+    preBuildScripts:
+      - name: App icon from assets/icons/icon.png
+        # Through bash, so a checkout without the executable bit still
+        # builds.
+        script: 'bash "${SRCROOT}/scripts/render_icon.sh"'
+        inputFiles:
+          - $(SRCROOT)/../assets/icons/icon.png
+          - $(SRCROOT)/scripts/render_icon.sh
+          - $(SRCROOT)/scripts/flatten_icon.swift
+        outputFiles:
+          - $(SRCROOT)/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+    postCompileScripts:
+      - name: Build the app with cargo
+        script: 'bash "${SRCROOT}/scripts/build_with_cargo.sh"'
+        # Always run: cargo decides what is out of date.
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)

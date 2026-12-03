@@ -1,0 +1,13 @@
+[package]
+name = "ui-kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "remotouch's shared Slint theme and widgets, and the build helper both apps' build scripts use."
+
+[lints]
+workspace = true
+
+[dependencies]
+slint-build.workspace = true
+lucide-slint.workspace = true

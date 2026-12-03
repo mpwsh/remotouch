@@ -1,0 +1,58 @@
+[package]
+name = "transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sans-IO QUIC transport for remotouch: quinn-proto driven from the caller's thread, two lanes, pinned identities, a simulator."
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# The computer's side: its identity and `Driver::new_server`. The only
+# user of `rcgen`, which a phone then does not compile.
+server = ["dep:rcgen"]
+# The in-memory network + fake clock, for tests.
+sim = ["server", "dep:rand_pcg"]
+
+[dependencies]
+protocol = { path = "../protocol" }
+bytes.workspace = true
+log.workspace = true
+thiserror.workspace = true
+ring.workspace = true
+base64.workspace = true
+rand.workspace = true
+quinn-proto = { version = "0.11.19", default-features = false, features = [
+  "rustls-ring",
+  "log",
+] }
+quinn-udp = { version = "0.6.1", default-features = false, features = ["log"] }
+rustls = { version = "0.23.43", default-features = false, features = [
+  "ring",
+  "std",
+] }
+rcgen = { version = "0.14.10", default-features = false, features = [
+  "ring",
+  "pem",
+], optional = true }
+rand_pcg = { version = "0.10", optional = true }
+socket2 = { version = "0.6", features = ["all"] }
+
+[dev-dependencies]
+env_logger.workspace = true
+rand_pcg = "0.10"
+rcgen = { version = "0.14.10", default-features = false, features = [
+  "ring",
+  "pem",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = [
+  "Win32_Foundation",
+  "Win32_Networking_WinSock",
+] }

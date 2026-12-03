@@ -1,0 +1,11 @@
+/target
+.DS_Store
+*.log
+# XcodeGen output (ios/README.md)
+/ios/remotouch.xcodeproj
+/ios/Generated
+/ios/Config/Local.xcconfig
+/ios/Config/Version.xcconfig
+/ios/build
+# macos/package.sh output
+/dist

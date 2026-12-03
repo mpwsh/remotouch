@@ -1,0 +1,32 @@
+// tr.slint — the computer's app's words. Names only: `build.rs` fills
+// each property from the Fluent message of the same name
+// (crates/i18n/locales/*.ftl), and fails when a locale lacks one.
+// Messages with arguments are formatted in Rust and set as properties
+// of AppState instead.
+
+export global Tr {
+    in property <string> cancel;
+    in property <string> done;
+    in property <string> pc-ready;
+    in property <string> pc-paused;
+    in property <string> pc-pause;
+    in property <string> pc-resume;
+    in property <string> pc-phones;
+    in property <string> pc-pair-phone;
+    in property <string> pc-empty-title;
+    in property <string> pc-empty-body;
+    in property <string> pc-disconnect;
+    in property <string> pc-forget;
+    in property <string> pc-forget-body;
+    in property <string> pc-forget-confirm;
+    in property <string> pc-pair-title;
+    in property <string> pc-pair-body;
+    in property <string> pc-pair-expired;
+    in property <string> pc-new-code;
+    in property <string> pc-copy-link;
+    in property <string> pc-permission-title;
+    in property <string> pc-permission-body;
+    in property <string> pc-permission-open;
+    in property <string> pc-tray-open;
+    in property <string> pc-tray-quit;
+}

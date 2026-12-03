@@ -1,0 +1,299 @@
+# Builds the computer app (Linux, Windows, macOS) when a release is
+# published and attaches it to the release: a zip per platform, and for
+# macOS a universal remotouch.app in a disk image (macos/README.md).
+# Pushes to the default branch only build, to warm the caches and to
+# leave a disk image to try. Adapted from baucord's.
+#
+# *Run workflow* with a release's tag does what the release event did,
+# for a release whose run failed; with anything else it is a dry run.
+name: Build and Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release tag (v0.1.0) to rebuild and attach to that release; anything else is a dry run"
+        default: "manual"
+  push:
+    branches:
+      - "main"
+    paths-ignore:
+      - "**.md"
+      - "ios/**"
+      - "crates/ios/**"
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  # The tag being published: the release's, or the one a manual run
+  # names. Empty on a push and on a dry run.
+  PUBLISH_TAG: ${{ github.event.release.tag_name || (startsWith(github.event.inputs.tag, 'v') && github.event.inputs.tag || '') }}
+  CHECKOUT_REF: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.tag, 'v') && github.event.inputs.tag || '' }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The checks on the tagged commit: nothing is attached until they pass.
+  check:
+    if: ${{ github.event_name == 'release' || startsWith(github.event.inputs.tag, 'v') }}
+    uses: ./.github/workflows/pr-check.yaml
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.tag, 'v') && github.event.inputs.tag || '' }}
+
+  # A release's tag has to be the workspace's version.
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        if: env.PUBLISH_TAG != ''
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - name: Check tag matches the workspace version
+        if: env.PUBLISH_TAG != ''
+        env:
+          TAG: ${{ env.PUBLISH_TAG }}
+        run: |
+          VERSION=$(awk -F'"' '/^version = "/ { print $2; exit }' Cargo.toml)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Release tag $TAG != workspace version v$VERSION — retag or bump the version."
+            exit 1
+          fi
+
+  build:
+    needs: tag
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            # Built in 22.04 so the binary needs glibc 2.35 at most.
+            container: ubuntu:22.04
+            target: x86_64-unknown-linux-gnu
+            suffix: linux-x64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            suffix: win-x64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            suffix: macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            suffix: macos-intel
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential curl git ca-certificates zip pkg-config clang \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libegl-dev libfontconfig1-dev libfreetype-dev
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ env.PUBLISH_TAG == '' }}
+
+      - name: Build the computer app
+        run: cargo build --locked --profile deploy --target ${{ matrix.target }} -p desktop
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(awk -F'"' '/^version = "/ { print $2; exit }' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Package zip (Linux, macOS)
+        if: runner.os != 'Windows' && env.PUBLISH_TAG != ''
+        run: |
+          mkdir -p staging
+          cp target/${{ matrix.target }}/deploy/remotouch staging/remotouch
+          cd staging
+          zip -r ../remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}.zip remotouch
+
+      - name: Package zip (Windows)
+        if: runner.os == 'Windows' && env.PUBLISH_TAG != ''
+        shell: pwsh
+        run: |
+          mkdir staging
+          copy target\${{ matrix.target }}\deploy\remotouch.exe staging\remotouch.exe
+          cd staging
+          Compress-Archive -Path remotouch.exe -DestinationPath ..\remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}.zip
+
+      - name: Upload zip artifact
+        if: env.PUBLISH_TAG != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}
+          path: remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}.zip
+
+      # The macOS binary on every run, for the universal remotouch.app.
+      # Artifacts drop the executable bit; macos/package.sh sets it again.
+      - name: Upload binary for the app bundle (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-bin-${{ matrix.suffix }}
+          path: target/${{ matrix.target }}/deploy/remotouch
+          retention-days: 7
+          if-no-files-found: error
+
+  # remotouch.app: one universal bundle from the two macOS builds, in a
+  # disk image. With the Developer ID secrets it is signed, and on a
+  # release also notarized; without them it is signed ad hoc.
+  # Secrets (optional): MACOS_DEVELOPER_ID_P12_BASE64,
+  #   MACOS_DEVELOPER_ID_PASSWORD; notarizing uses the App Store Connect
+  #   API key of ios-release.yml (ASC_API_KEY_P8_BASE64, ASC_API_KEY_ID,
+  #   ASC_API_ISSUER_ID).
+  macos-app:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      DEVID_P12_B64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+      NOTARIZE: ${{ (github.event_name == 'release' || startsWith(github.event.inputs.tag, 'v')) && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - name: Download the macOS binaries
+        uses: actions/download-artifact@v8
+        with:
+          path: bins
+          pattern: macos-bin-*
+      - name: Read the version
+        id: version
+        run: echo "version=$(awk -F'"' '/^version = "/ { print $2; exit }' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Install the Developer ID certificate
+        if: ${{ env.DEVID_P12_B64 != '' }}
+        env:
+          P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/remotouch-devid.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "$DEVID_P12_B64" | base64 --decode > "$RUNNER_TEMP/devid.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/devid.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/devid.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
+            | awk '/"Developer ID Application: / { print $2; exit }')"
+          if [ -z "$IDENTITY" ]; then
+            security find-identity -v -p codesigning "$KEYCHAIN"
+            echo "::error::the .p12 holds no \"Developer ID Application\" identity with its key — export the certificate with its private key (Keychain Access → My Certificates)"
+            exit 1
+          fi
+          {
+            echo "KEYCHAIN=$KEYCHAIN"
+            echo "SIGN_IDENTITY=$IDENTITY"
+          } >> "$GITHUB_ENV"
+
+      - name: Install the App Store Connect API key
+        if: ${{ env.NOTARIZE == '1' && env.SIGN_IDENTITY != '' }}
+        env:
+          ASC_KEY_B64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          for NAME in ASC_KEY_B64 ASC_KEY_ID ASC_ISSUER_ID; do
+            if [ -z "${!NAME}" ]; then
+              echo "::error::notarizing needs the App Store Connect API key: ASC_API_KEY_P8_BASE64, ASC_API_KEY_ID and ASC_API_ISSUER_ID (ios/README.md §4)"
+              exit 1
+            fi
+          done
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          (umask 077 && echo "$ASC_KEY_B64" | base64 --decode > "$KEY")
+          {
+            echo "ASC_KEY_PATH=$KEY"
+            echo "ASC_KEY_ID=$ASC_KEY_ID"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build remotouch.app and the disk image
+        run: |
+          set -euo pipefail
+          # Unsigned builds are not notarized: there is nothing to vouch for.
+          if [ -z "${SIGN_IDENTITY:-}" ]; then
+            NOTARIZE=""
+          fi
+          NOTARIZE="$NOTARIZE" bash macos/package.sh "${{ steps.version.outputs.version }}" \
+            bins/macos-bin-macos-arm64/remotouch bins/macos-bin-macos-intel/remotouch out
+
+      - name: Upload the disk image (release)
+        if: env.PUBLISH_TAG != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: remotouch-v${{ steps.version.outputs.version }}-macos
+          path: out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+          if-no-files-found: error
+
+      - name: Upload the disk image to try (push, dry run)
+        if: env.PUBLISH_TAG == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg-${{ github.sha }}
+          path: out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Delete the keychain and the key
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          if [ -n "${ASC_KEY_PATH:-}" ]; then rm -f "$ASC_KEY_PATH"; fi
+
+  release:
+    needs: [build, macos-app, check]
+    if: ${{ github.event_name == 'release' || startsWith(github.event.inputs.tag, 'v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # A manual run attaches to a release that exists: attaching to a
+      # tag without one would create a release unannounced.
+      - name: The release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.PUBLISH_TAG }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            echo "::error::no release $TAG on GitHub — create the release for the tag first, then run this again"
+            exit 1
+          fi
+      - name: Download the zips and the disk image
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: remotouch-v*
+          merge-multiple: true
+      - name: Attach them to the release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.PUBLISH_TAG }}
+          files: |
+            artifacts/*.zip
+            artifacts/*.dmg

@@ -1,0 +1,178 @@
+name: PR check
+# The gate for pull requests, pushes to the default branch and every
+# release: formatting, lints on each platform the computer app runs on,
+# the phone app type-checked for iOS, and every test that needs no
+# display. Adapted from baucord's.
+#
+# The release workflows call it (`workflow_call`) and publish nothing
+# until it passed. Called, it checks out the caller's commit, or the
+# tag the caller was given (`ref`).
+on:
+  pull_request:
+  push:
+    branches:
+      - "main"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Ref to check out (empty = the calling workflow's commit)"
+        type: string
+        default: ""
+
+# A newer push cancels the run its predecessor started; a release's
+# check runs to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # A dev build's incremental data is of no use to a one-shot runner.
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # ── Formatting: seconds ────────────────────────────────────────────
+  # .rustfmt.toml uses options only the nightly rustfmt has. A dated
+  # nightly, so a rustfmt that changed overnight fails nothing; move it
+  # on purpose, with a format commit.
+  fmt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-10-10
+          components: rustfmt
+      - name: Format check
+        run: cargo +nightly-2026-10-10 fmt --all -- --check
+
+  # ── Linux: lints for everything, and the tests ─────────────────────
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: System dependencies
+        # What Slint's winit backend, Skia, the tray and the clipboard
+        # look for on Linux.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config clang \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libegl-dev libfontconfig1-dev libfreetype-dev
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-check-linux
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # --locked: a Cargo.toml change without its Cargo.lock fails here
+      # instead of resolving silently. The default members: every crate
+      # but the iPhone host, which builds only for iOS.
+      - name: Lints
+        run: cargo clippy --locked --all-targets
+      - name: Tests
+        # `--no-fail-fast`: one failing crate does not hide the others.
+        run: >
+          cargo test --locked --no-fail-fast
+          -p protocol -p transport -p inject -p server-core
+          -p remote-core -p i18n
+
+  # ── macOS: the input backend and the computer app ──────────────────
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-check-macos
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Lints
+        run: cargo clippy --locked --all-targets -p inject -p server-core -p desktop
+      - name: Tests
+        run: cargo test --locked --no-fail-fast -p inject -p server-core
+
+  # ── The iPhone app, type-checked for iOS ───────────────────────────
+  # The release's runner and Xcode (ios-release.yml) and its cargo
+  # command (ios/scripts/build_with_cargo.sh), as clippy: every crate
+  # the app links compiled for aarch64-apple-ios against the iOS SDK,
+  # with nothing linked, signed or archived.
+  ios:
+    runs-on: macos-26
+    env:
+      XCODE_APP: /Applications/Xcode_26.6.app
+      # What the Xcode build hands cargo (ios/project.yml).
+      IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Select Xcode
+        run: |
+          set -eux
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: aarch64-apple-ios
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-check-ios
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Type-check and lint for iOS
+        run: cargo clippy --locked --target aarch64-apple-ios -p ios
+
+  # ── Windows: the computer app ──────────────────────────────────────
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-check-windows
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Lints
+        run: cargo clippy --locked --all-targets -p inject -p server-core -p desktop

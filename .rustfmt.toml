@@ -1,0 +1,13 @@
+# remotouch formatting, as baucord's.
+#
+# The two import options need a nightly rustfmt (the compiler stays
+# stable; nightly is for `fmt` only). CI pins one (`pr-check.yaml`);
+# format locally with the same pin:
+#
+#   cargo +nightly-2026-10-10 fmt --all
+#   cargo +nightly-2026-10-10 fmt --all -- --check
+#
+# A stable `cargo fmt` applies everything but the import grouping.
+imports_granularity = "Module"
+group_imports = "StdExternalCrate"
+style_edition = "2021"

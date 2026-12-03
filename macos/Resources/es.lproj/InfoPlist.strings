@@ -1,0 +1,2 @@
+/* The permission prompts (Info.plist), in this language. */
+"NSLocalNetworkUsageDescription" = "remotouch permite que tu teléfono se conecte a esta computadora.";
