@@ -8,9 +8,8 @@
 //! the owner's [`SocketWatcher::ack`], which the owner sends once it
 //! has drained the socket, before it waits on the socket again.
 
-use std::io;
-use std::thread;
 use std::time::Duration;
+use std::{io, thread};
 
 use crate::udp::ReadWaiter;
 

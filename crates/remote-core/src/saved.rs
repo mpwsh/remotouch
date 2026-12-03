@@ -2,10 +2,9 @@
 //! and its settings. JSON in the app's private storage, rewritten whole
 //! through a temporary file.
 
-use std::fs;
-use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use base64::Engine;
 use protocol::pairing::PairingLink;

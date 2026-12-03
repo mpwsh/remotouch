@@ -1,8 +1,7 @@
 //! Shortcuts per OS (SPEC.md §6.4): an [`Action`] becomes the chord the
 //! computer's OS uses for it, or a media key.
 
-use protocol::keys;
-use protocol::{Action, ChordKey, Mods, Os};
+use protocol::{keys, Action, ChordKey, Mods, Os};
 
 use crate::MediaKey;
 

@@ -4,10 +4,9 @@
 //! every change, through a temporary file and a rename, so a crash
 //! never leaves half a file.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io};
 
 use base64::Engine;
 use protocol::{DeviceInfo, Os};

@@ -19,8 +19,7 @@
 //! (UIPI) unless it runs as one too: `SendInput` then refuses, and the
 //! log says so once.
 
-use protocol::keys;
-use protocol::{ChordKey, Mods, MouseButton};
+use protocol::{keys, ChordKey, Mods, MouseButton};
 use windows_sys::Win32::Foundation::{GetLastError, POINT};
 use windows_sys::Win32::Globalization::LCIDToLocaleName;
 use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONEAREST};
