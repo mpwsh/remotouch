@@ -17,8 +17,10 @@ pub mod mock;
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod unsupported;
+#[cfg(windows)]
+mod windows;
 
 pub use mixer::{ClientId, Mixer};
 use protocol::{ChordKey, Mods, MouseButton, Os};
@@ -90,7 +92,11 @@ pub fn backend() -> Box<dyn Injector> {
     {
         Box::new(macos::MacInjector::new())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        Box::new(windows::WinInjector::new())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         Box::new(unsupported::Unsupported::default())
     }
@@ -141,7 +147,12 @@ pub fn layout_name() -> String {
     {
         macos::layout_name()
     }
-    #[cfg(not(target_os = "macos"))]
+    // Windows reads the window in front's layout when asked.
+    #[cfg(windows)]
+    {
+        windows::layout_name()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         String::new()
     }

@@ -1,6 +1,6 @@
-//! The injector on an OS whose backend is not written yet (Windows and
-//! Linux until their milestone, SPEC.md §14): it logs what it would
-//! have done, once, and does nothing.
+//! The injector on an OS whose backend is not written yet (Linux until
+//! its milestone, SPEC.md §14): it logs once that input is ignored, and
+//! does nothing.
 
 use protocol::{ChordKey, Mods, MouseButton};
 

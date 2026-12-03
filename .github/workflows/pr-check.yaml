@@ -1,8 +1,8 @@
 name: PR check
 # The gate for pull requests, pushes to the default branch and every
 # release: formatting, lints on each platform the computer app runs on,
-# the phone app type-checked for iOS, and every test that needs no
-# display. Adapted from baucord's.
+# the phone app type-checked for iOS and Android, and every test that
+# needs no display. Adapted from baucord's.
 #
 # The release workflows call it (`workflow_call`) and publish nothing
 # until it passed. Called, it checks out the caller's commit, or the
@@ -116,6 +116,58 @@ jobs:
       - name: Tests
         run: cargo test --locked --no-fail-fast -p inject -p server-core
 
+  # ── The Android app, type-checked for Android ──────────────────────
+  # The release build's NDK, SDK platform and cargo-ndk, and its
+  # environment (android/app/build.gradle.kts, `cargoNdkEnvironment`),
+  # running clippy instead of the build: every crate the app links is
+  # compiled for aarch64-linux-android, build scripts included (Slint's
+  # Java helper), and nothing is linked or packaged.
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install SDK packages
+        run: |
+          set -eux
+          yes | sdkmanager --licenses >/dev/null || true
+          LIST=$(sdkmanager --list 2>/dev/null)
+          NDK=$(echo "$LIST" | grep -oE 'ndk;29\.[0-9.]+' | sort -V | tail -1)
+          BT=$(echo "$LIST"  | grep -oE 'build-tools;36\.[0-9.]+' | sort -V | tail -1)
+          sdkmanager "platforms;android-36" "$BT" "$NDK"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK#ndk;}" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-36/android.jar" >> "$GITHUB_ENV"
+      - name: Read the pinned Rust toolchain
+        id: toolchain
+        run: |
+          echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: aarch64-linux-android
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pr-check-android
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2
+      - name: Type-check and lint for Android
+        run: cargo ndk --target arm64-v8a --platform 29 clippy --locked -p android
+
   # ── The iPhone app, type-checked for iOS ───────────────────────────
   # The release's runner and Xcode (ios-release.yml) and its cargo
   # command (ios/scripts/build_with_cargo.sh), as clippy: every crate
@@ -153,7 +205,7 @@ jobs:
       - name: Type-check and lint for iOS
         run: cargo clippy --locked --target aarch64-apple-ios -p ios
 
-  # ── Windows: the computer app ──────────────────────────────────────
+  # ── Windows: the computer app and its input backend ───────────────
   windows:
     runs-on: windows-latest
     steps:
@@ -176,3 +228,5 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Lints
         run: cargo clippy --locked --all-targets -p inject -p server-core -p desktop
+      - name: Tests
+        run: cargo test --locked --no-fail-fast -p inject -p server-core

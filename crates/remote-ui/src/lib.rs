@@ -1,5 +1,5 @@
-//! The phone app's UI (SPEC.md §7), shared by the iOS host and, later,
-//! the Android one. The host implements [`Host`] — what only the
+//! The phone app's UI (SPEC.md §7), shared by the iOS and Android
+//! hosts. The host implements [`Host`] — what only the
 //! platform can do — and calls [`run`]; it tells the app about the
 //! platform's own events through the other functions here, on the main
 //! thread.
@@ -49,6 +49,13 @@ pub fn run(host: Rc<dyn Host>, data_dir: &Path) -> Result<(), slint::PlatformErr
 /// The scanner read a code.
 pub fn scanned(text: &str) {
     app::scanned(text);
+}
+
+/// The system's Back (Android): close what is open, else go one page
+/// up. `false` on the first page, where Back should leave the app.
+#[must_use]
+pub fn back() -> bool {
+    app::back()
 }
 
 /// The camera may not be used: say how to allow it.

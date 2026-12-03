@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Activity is the platform's NativeActivity, subclassed
+  (RemotouchActivity.java) for what native code cannot do alone: the
+  camera, Back, haptics, the clipboard. `android.app.lib_name` names
+  libremotouch_android.so.
+  enableOnBackInvokedCallback="true": Back arrives as a callback the
+  Activity registers and hands to Rust, which closes what is open or
+  goes one page up; on the first page the app goes home.
+  configChanges: turning the phone, a keyboard, a theme change all go
+  to Slint, never restart the Activity (which would end the process:
+  android_main runs once).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Asked for when Add computer opens the scanner. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Paste link works without a camera. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:theme="@style/Theme.Remotouch">
+
+        <activity
+            android:name=".RemotouchActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|locale|layoutDirection|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="remotouch_android" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

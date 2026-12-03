@@ -22,6 +22,8 @@ on:
       - "**.md"
       - "ios/**"
       - "crates/ios/**"
+      - "android/**"
+      - "crates/android/**"
 
 concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}

@@ -39,6 +39,7 @@ export component RemoteWindow inherits Window {
         if Phone.page == Page.remote: RemotePage {
             edge-right: root.inset-right;
             landscape: root.width > root.height;
+            keyboard-up: root.keyboard > 0;
         }
     }
 

@@ -1,9 +1,9 @@
 [workspace]
 members = ["crates/*"]
 # A bare `cargo build` / `cargo test` at the root builds the desktop
-# app and the libraries. The phone host builds only with `-p ios` for
-# its own target: a workspace build unifies the desktop's features into
-# the shared crates (baucord SESSION-GUIDE §4).
+# app and the libraries. The phone hosts build only with `-p ios` or
+# `-p android` for their own targets: a workspace build unifies the
+# desktop's features into the shared crates (baucord SESSION-GUIDE §4).
 default-members = [
   "crates/protocol",
   "crates/transport",
@@ -48,9 +48,6 @@ slint = { version = "~1.18.1", default-features = false, features = [
   "renderer-skia",
   "renderer-software",
   "compat-1-2",
-  # The phone reads raw touches for two-finger gestures
-  # (remote-ui::app::watch_touches). Pinned with Slint above.
-  "unstable-winit-030",
 ] }
 slint-build = "~1.18.1"
 lucide-slint = "1.34"

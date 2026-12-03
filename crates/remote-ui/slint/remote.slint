@@ -247,7 +247,17 @@ component PageTabs inherits Flickable {
 // keyboard lacks. The keyboard button stays bottom right in both.
 component KeysStrip inherits VerticalLayout {
     spacing: Theme.s2;
+    /// The phone's keyboard is on screen.
+    in property <bool> keyboard-up;
     out property <bool> typing: field.has-focus;
+    // Android's Back hides the keyboard without taking focus away: the
+    // strip goes back to its pages with it. (Not on iOS, where the
+    // keyboard can blink out during a rotation.)
+    changed keyboard-up => {
+        if Phone.system-hides-keyboard && !self.keyboard-up && field.has-focus {
+            field.clear-focus();
+        }
+    }
 
     if !root.typing: PageTabs { }
     HorizontalLayout {
@@ -350,6 +360,8 @@ export component RemotePage inherits VerticalLayout {
     in property <length> edge-right;
     /// The window is wider than tall.
     in property <bool> landscape;
+    /// The phone's keyboard is on screen.
+    in property <bool> keyboard-up;
     padding: Theme.s3;
     padding-top: Theme.s1;
     spacing: Theme.s3;
@@ -363,5 +375,5 @@ export component RemotePage inherits VerticalLayout {
         min-height: root.landscape ? 96px : 140px;
     }
     if root.landscape && keys.typing: Rectangle { vertical-stretch: 1; }
-    keys := KeysStrip { }
+    keys := KeysStrip { keyboard-up: root.keyboard-up; }
 }

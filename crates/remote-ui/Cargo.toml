@@ -16,6 +16,12 @@ i18n = { path = "../i18n" }
 slint.workspace = true
 log.workspace = true
 
+# The iPhone reads raw touches for two-finger gestures through Slint's
+# winit hook (app.rs, `watch_touches`); pinned with Slint. Android's
+# backend is not winit and offers no such hook.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+
 [build-dependencies]
 ui-kit = { path = "../ui-kit" }
 slint-build.workspace = true

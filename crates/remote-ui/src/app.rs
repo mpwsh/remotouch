@@ -5,7 +5,6 @@
 //! callbacks and timers. The state lives in a thread-local the
 //! callbacks reach through [`with_app`].
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -15,7 +14,6 @@ use protocol::pairing::PairingLink;
 use protocol::{ChordKey, DeviceInfo, KickReason, Mods, MouseButton, Os, Refusal};
 use remote_core::saved::{Computer, Saved};
 use remote_core::strip::{self, Glyph, Page as StripPage, Press, StripKey};
-use remote_core::twofinger::Phase as TouchPhase;
 use remote_core::{Controller, Session, SessionEvent, Target};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use transport::ClientKey;
@@ -59,9 +57,17 @@ struct App {
     hold_timer: Timer,
 }
 
-thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+// Clippy's lint misreads the `const` initialiser on Android, where
+// `thread_local!` expands differently.
+#[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+mod app_cell {
+    use std::cell::RefCell;
+
+    thread_local! {
+        pub(super) static APP: RefCell<Option<super::App>> = const { RefCell::new(None) };
+    }
 }
+use app_cell::APP;
 
 fn with_app(f: impl FnOnce(&mut App)) {
     APP.with(|cell| {
@@ -117,6 +123,7 @@ pub fn run(host: Rc<dyn Host>, data_dir: &Path) -> Result<(), slint::PlatformErr
         typing_keys.iter().map(key_cap).collect::<Vec<_>>(),
     ))));
     phone.set_live_text(remote_core::live::LiveField::initial().into());
+    phone.set_system_hides_keyboard(cfg!(target_os = "android"));
 
     let app = App {
         ui: ui.clone_strong(),
@@ -143,13 +150,16 @@ pub fn run(host: Rc<dyn Host>, data_dir: &Path) -> Result<(), slint::PlatformErr
         app.show_strip();
     });
     wire(&ui);
+    #[cfg(not(target_os = "android"))]
     watch_touches(&ui);
     ui.run()
 }
 
 /// Every raw touch, beside Slint's one-finger events: two-finger
 /// gestures on the pad need all of them (`remote_core::twofinger`).
+#[cfg(not(target_os = "android"))]
 fn watch_touches(ui: &RemoteWindow) {
+    use remote_core::twofinger::Phase as TouchPhase;
     use slint::winit_030::winit::event::{TouchPhase as Winit, WindowEvent};
     use slint::winit_030::{EventResult, WinitWindowAccessor};
 
@@ -190,6 +200,32 @@ fn watch_touches(ui: &RemoteWindow) {
 
 pub fn scanned(text: &str) {
     with_app(|app| app.use_link(text));
+}
+
+/// The system's Back: close what is open, else go one page up.
+/// `false` on the first page, where Back leaves the app.
+pub fn back() -> bool {
+    // The callbacks take the app themselves: only a UI handle here.
+    let ui = APP.with(|cell| cell.borrow().as_ref().map(|app| app.ui.clone_strong()));
+    let Some(ui) = ui else {
+        return false;
+    };
+    let phone = ui.global::<Phone>();
+    let actions = ui.global::<Actions>();
+    if phone.get_picker_open() {
+        actions.invoke_close_picker();
+    } else if phone.get_remove_open() {
+        actions.invoke_cancel_remove();
+    } else if phone.get_settings_open() {
+        actions.invoke_close_settings();
+    } else {
+        match phone.get_page() {
+            Page::Scanner => actions.invoke_close_scanner(),
+            Page::Remote => actions.invoke_back(),
+            Page::Computers => return false,
+        }
+    }
+    true
 }
 
 pub fn camera_denied() {

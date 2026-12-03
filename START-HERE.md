@@ -1,16 +1,16 @@
 # Start here
 
-The first drop of remotouch: a Mac and an iPhone, paired by QR code,
-with the touchpad, the scroll strip, typing and the keys
-strip. `SPEC.md` is the design; this page gets it running.
+remotouch: a Mac with an iPhone or an Android phone, paired by QR
+code, with the touchpad, the scroll strip, typing and the keys strip.
+`SPEC.md` is the design; this page gets it running.
 
 ## What this drop is
 
 | Works | Not yet |
 |---|---|
-| The computer app (window, tray, pairing, phone list) on macOS, Windows and Linux | Clicks and keys on **Windows and Linux**: the app runs and pairs, but injects nothing (it logs one warning) |
-| Input on **macOS** (pointer, clicks, drag, scroll, typing, shortcuts, media keys) | **Android** |
-| The **iPhone** app: scan or paste a code, touchpad, scroll strip, typing, keys strip, custom buttons, settings | Opening a code from the iPhone's own Camera app |
+| The computer app (window, tray, pairing, phone list) on macOS, Windows and Linux | Clicks and keys on **Linux**: the app runs and pairs, but injects nothing (it logs one warning) |
+| Input on **macOS** and **Windows** (pointer, clicks, drag, scroll, typing, shortcuts, media keys) | Two-finger scroll and tap on **Android** (the iPhone has them) |
+| The **iPhone** and **Android** apps: scan or paste a code, touchpad, scroll strip, typing, keys strip, custom buttons, settings, landscape | Opening a code from the phone's own Camera app |
 | English, Spanish (es-AR), Portuguese (pt-BR) | Start at login, a settings page on the computer |
 
 Everything here builds and passes its tests on Linux, and the Mac and
@@ -52,6 +52,19 @@ terminal; `RUST_LOG=debug cargo run -p desktop` for more.
 
 To try the packaged app instead, see `macos/README.md` §3.
 
+## 2b. Windows
+
+```powershell
+cargo run -p desktop
+```
+
+The first time, Windows Defender Firewall asks whether remotouch may
+use the network: allow it on **Private networks**, or phones cannot
+reach it. No other permission is needed. Windows does not let any app
+send input into a window running as administrator (Task Manager, an
+admin terminal) unless that app runs as administrator too; the log
+says so when it happens.
+
 ## 3. The iPhone
 
 Once:
@@ -79,6 +92,20 @@ computer**, then **Paste link**.
 On the phone, allow **Local Network** when iOS asks. Without it the
 phone cannot reach the computer.
 
+## 3b. Android (on Windows)
+
+`android/README.md` §1 sets up Android Studio, the NDK, `cargo-ndk`
+and the environment once. Then:
+
+```powershell
+cd android
+.\run.ps1            # the emulator
+.\run.ps1 -Device    # your phone over USB (USB debugging on)
+```
+
+The Android app has not run on a device yet: `DEVICE-CHECKLIST.md`
+§10 lists what is new there.
+
 ## 4. Then
 
 Walk through `DEVICE-CHECKLIST.md` and note what differs. The quickest
@@ -96,8 +123,10 @@ crates/desktop      the computer app (bin `remotouch`)
 crates/remote-core  the phone's logic: gestures, typing, session
 crates/remote-ui    the phone's screens, behind a Host trait
 crates/ios          the iPhone host (bin `remotouch`)
+crates/android      the Android host (`libremotouch_android.so`)
 crates/i18n         the three catalogs
 crates/ui-kit       the shared Slint theme and widgets
-ios/  macos/        Xcode project, Mac packaging
-.github/workflows   PR check, desktop release, iOS release
+ios/  android/      Xcode project, Gradle project
+macos/              Mac packaging
+.github/workflows   PR check, desktop, iOS and Android releases
 ```

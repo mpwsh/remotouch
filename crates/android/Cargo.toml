@@ -1,0 +1,36 @@
+[package]
+name = "android"
+# The Android host: a cdylib that Android's NativeActivity loads
+# (RemotouchActivity.java). `android_main` sets up the log, Slint's
+# Android backend and the Java bridge, then runs the same `remote-ui`
+# the iPhone runs. Adapted from baucord's.
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+# Not `libandroid.so`: that is the NDK's own library, and the loader
+# would pick the system's. The manifest's `android.app.lib_name` is
+# this name.
+name = "remotouch_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+remote-ui = { path = "../remote-ui" }
+protocol = { path = "../protocol" }
+# `backend-android-activity-06` is NativeActivity. The workspace's
+# winit features do not reach this target: Slint declares its winit
+# backend `cfg(not(target_os = "android"))`.
+slint = { workspace = true, features = ["backend-android-activity-06"] }
+log = { workspace = true, features = ["std"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# logcat; remotouch.log beside it is ours (logging.rs).
+android_logger = { version = "0.15", default-features = false }
+# The calls into RemotouchActivity (java.rs). Same major as Slint's
+# backend, so one copy.
+jni = "0.22"

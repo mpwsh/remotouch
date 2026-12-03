@@ -38,6 +38,8 @@ export global Phone {
     in property <length> host-inset-bottom;
     in property <length> host-inset-left;
     in property <length> host-inset-right;
+    /// The system can hide the keyboard on its own (Android's Back).
+    in property <bool> system-hides-keyboard;
 
     // ── Computers ────────────────────────────────────────────────
     in property <[ComputerRow]> computers;

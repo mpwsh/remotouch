@@ -280,9 +280,12 @@ releases everything and ignores input until resumed.
 
 ### 6.3 Per OS
 
-**Windows** (`windows` crate)
-- `SendInput`: relative `MOUSEEVENTF_MOVE` (Windows applies the user's
-  pointer settings), wheel/hwheel, keys by scan code.
+**Windows** (`windows-sys`, D37)
+- `SendInput`: absolute moves over the virtual desktop (current
+  position + delta × the monitor's DPI scale, remainders carried), so
+  Windows' own acceleration is not stacked on the phone's; wheel and
+  hwheel in 1/120 notches; keys as virtual keys with their scan codes,
+  extended where a real keyboard's are.
 - Text: `KEYEVENTF_UNICODE` per UTF-16 unit — layout independent.
 - Chord chars: `VkKeyScanExW` with the foreground window's layout.
 - Limit: input into elevated windows needs the server elevated (UIPI);
@@ -489,9 +492,12 @@ baucord has no phone camera code; this is new.
   type (the system decodes), preview through an
   `AVCaptureVideoPreviewLayer` added over the Slint view, via `objc2`.
   `NSCameraUsageDescription`.
-- **Android**: NDK Camera2 (`ACameraManager`, `AImageReader`, YUV) from
-  Rust, frames decoded with `rqrr` (pure Rust), preview drawn as a
-  Slint image. `CAMERA` permission at the scanner only.
+- **Android** (D33): CameraX's `LifecycleCameraController` and a
+  `PreviewView` in a `PopupWindow` laid over the finder (NativeActivity's
+  own window draws only Slint), codes read by ML Kit's bundled barcode
+  model (offline, no Play services). `CAMERA` permission when the
+  scanner opens; a refusal shows the same Open Settings message as
+  iOS.
 - **Paste link**: the scan page reads a `remotouch://` link from the
   clipboard; the computer's pairing panel has **Copy link**. This is
   how the iOS simulator pairs (no camera), and the fallback anywhere.
@@ -520,7 +526,9 @@ Linux x86_64 zip, Windows x86_64 zip, macOS universal
 `remotouch.app` in a DMG, Developer ID signed and notarized when the
 secrets exist (baucord `macos/package.sh`).
 
-**`android-release.yml`**: with the Android app (M3). **`ios-release.yml`**:
+**`android-release.yml`**: a release's arm64 APK, signed with
+`REMOTOUCH_KEYSTORE_*` and attached to the release (no Play Store yet).
+**`ios-release.yml`**:
 TestFlight, and an Ad Hoc `.ipa` when that profile is given. Secrets
 have baucord's names (`IOS_*`, `ASC_*`, `MACOS_DEVELOPER_ID_*`), so its
 setup notes apply as written. Bundle id `dev.remotouch.app`; the Mac
@@ -599,6 +607,12 @@ baucord's `audio` crate already captures and encodes on both phones.
 | D29 | macOS: F-keys and navigation keys carry the Fn (and arrows the keypad) flag, as a real keyboard's do | the system matches its shortcuts with them: without, F11 never showed the desktop |
 | D30 | The scroll strip's touch area reaches the screen edge | the strip is found by feel, not by looking |
 | D31 | The hidden typing field keeps its cursor at the end | focused from code it started before the sentinel, and every key retyped the field |
+| D32 | Android is NativeActivity (Slint's `backend-android-activity-06`), as baucord; Java only for what Rust cannot reach | baucord's proven setup; one small Activity |
+| D33 | Android's scanner: CameraX + ML Kit (bundled) in a popup over the finder | asked for: the camera inside the app, like iOS |
+| D34 | No two-finger gestures on Android yet | Slint's Android backend gives the app no raw touches; GameActivity would, as a follow-up |
+| D35 | Android Back: closes what is open, goes a page up, and on the first page sends the app home (never ends it) | android_main runs once per process |
+| D36 | Android builds on Windows (`run.ps1`), APK on GitHub releases | asked for |
+| D37 | Windows input: absolute pointer moves scaled by the monitor's DPI, not relative ones | relative moves get Windows' pointer acceleration on top of the phone's, and the feel would differ from the Mac's |
 
 ---
 
@@ -609,6 +623,6 @@ baucord's `audio` crate already captures and encodes on both phones.
 | M0 | workspace, `protocol`, trimmed `transport`, `pr-check` | builds everywhere | done |
 | M1 | `server-core` with pairing and device store; desktop window with QR and list; pairing e2e tests | pair from a test client | done |
 | M2 | iPhone remote + the macOS input backend: touchpad, strip, buttons, typing, keys strip | use a Mac from an iPhone | built; on-device check next (DEVICE-CHECKLIST.md) |
-| M3 | Android, the Windows and Linux backends | all combinations | not started (the computer app runs there, but cannot inject yet) |
-| M4 | start at login, Linux packaging, Android release | installable builds from CI | tray, macOS DMG, iOS TestFlight done |
+| M3 | Android, the Windows and Linux backends | all combinations | Android and Windows built; on-device check next. Linux input not started |
+| M4 | start at login, Linux packaging | installable builds from CI | tray, macOS DMG, iOS TestFlight, Android APK done |
 | 1.0 | checklist passed on devices | | |

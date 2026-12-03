@@ -2,6 +2,18 @@
 
 ## 0.1.0 — first drop (unreleased)
 
+Windows:
+
+- The computer app controls Windows: pointer, clicks, wheel, keys,
+  typing in any language, shortcuts and media keys.
+
+Android:
+
+- The Android app: everything the iPhone app does but two-finger
+  gestures. The camera reads codes inside the app; Back closes what is
+  open and goes a page up.
+- Signed APKs on GitHub releases.
+
 After the first device run:
 
 - Fixed: one key on the iPhone keyboard could type several characters.

@@ -48,6 +48,10 @@ fn os_version() -> String {
     if let Some(version) = run("sw_vers", &["-productVersion"]) {
         return version;
     }
+    #[cfg(target_os = "windows")]
+    if let Some(version) = windows_version() {
+        return version;
+    }
     #[cfg(target_os = "linux")]
     if let Ok(release) = std::fs::read_to_string("/etc/os-release") {
         for line in release.lines() {
@@ -57,6 +61,29 @@ fn os_version() -> String {
         }
     }
     String::new()
+}
+
+/// "11" or "10", from `ver`'s build number: Windows 11 still says
+/// 10.0, from build 22000 on.
+#[cfg(target_os = "windows")]
+fn windows_version() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+
+    /// No console window flashes up for it.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let output = Command::new("cmd")
+        .args(["/c", "ver"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    // "Microsoft Windows [Version 10.0.26100.2605]"
+    let text = String::from_utf8_lossy(&output.stdout);
+    let version = text
+        .split("Version ")
+        .nth(1)?
+        .trim_end_matches([']', '\r', '\n', ' ']);
+    let build: u32 = version.split('.').nth(2)?.parse().ok()?;
+    Some(if build >= 22_000 { "11" } else { "10" }.to_string())
 }
 
 /// A command's first line of output, if it ran and printed one.

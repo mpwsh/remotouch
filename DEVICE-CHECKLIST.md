@@ -1,4 +1,4 @@
-# Device checklist: Mac + iPhone
+# Device checklist: Mac + iPhone, Android, Windows
 
 What only real hardware shows. Each row: do this → expect that. Note
 the row number of anything that differs, with the log lines around it
@@ -139,6 +139,48 @@ Only once the above passes from `cargo run`. Build it with
 | 9.2 | Allow it in Accessibility | It injects; the terminal's permission is not involved |
 | 9.3 | Build and install a new copy over it | *(V-5)* With an ad hoc signature macOS treats it as a new app: remove and re-add it in Accessibility. With a Developer ID it keeps working |
 
+## 10. Android
+
+Everything in §2–§8b applies, with these differences. `android/README.md`
+has the build; `adb logcat -s remotouch` is the log.
+
+| # | Do | Expect |
+|---|---|---|
+| 10.1 | `.\run.ps1 -Device` | The app opens dark, edge to edge, nothing under the camera cutout or the navigation bar |
+| 10.2 | **Add computer** the first time | Android asks for the camera. Allow: the camera shows inside the finder's rounded square, upright *(V-7 for Android)* |
+| 10.3 | Deny the camera instead | **Allow camera access…**; **Open Settings** opens remotouch's app info |
+| 10.4 | Scan the Mac's code | It pairs; the Mac lists the phone with its maker, model and Android version |
+| 10.5 | Back on the scanner, in Settings, in the custom button editor, on the remote | Each closes or goes one page up |
+| 10.6 | Back on the computer list | The app goes to the background; opening it again shows the list, still running |
+| 10.7 | Keyboard button, type with Gboard (or the phone's keyboard) | Each key reaches the Mac once; no suggestions or autocorrect *(V-1 for Android)* |
+| 10.8 | With the keyboard up, Back | The keyboard closes, and the strip goes back to its tabs |
+| 10.9 | Tap and long-press on the pad | A light tap and a stronger buzz, if touch vibration is on in the phone's settings |
+| 10.10 | Leave the remote open past the screen timeout | The screen stays on |
+| 10.11 | Turn the phone on its side; on the scanner too | As in §8b; the camera stays upright |
+| 10.12 | Home, then back to the app on the remote | It reconnects by itself |
+| 10.13 | Two fingers on the pad | Not supported yet on Android: expect a click, not a scroll (SPEC.md D34) |
+
+## 11. Windows
+
+The phone side is the same; these are what Windows adds. Run the
+computer app with `cargo run -p desktop` (START-HERE.md §2b).
+
+| # | Do | Expect |
+|---|---|---|
+| 11.1 | Start the app the first time | Windows Defender Firewall asks; allow **Private networks**. The window shows the PC's name and address |
+| 11.2 | Pair a phone | It lists the phone; the phone shows the PC with **Windows 11** (or 10) |
+| 11.3 | Move the pointer slowly, then fast, on a 100 % and a 150 % display if you have both | The same feel on each; no extra acceleration from Windows' *Enhance pointer precision* |
+| 11.4 | Move across two monitors | It crosses, and stops at the outer edges |
+| 11.5 | Tap twice on a word; tap then drag a window | A double click selects it; the window moves |
+| 11.6 | Scroll with the strip and two fingers (iPhone) in a browser | Smooth, both ways; sideways scrolls a wide page |
+| 11.7 | Keyboard up: modifiers | Ctrl, Win, Alt |
+| 11.8 | Type `Año ação 👍` into Notepad | Exactly that |
+| 11.9 | Win then `e`; Ctrl then `c` and `v`; ← and Home in a text field | File Explorer opens; copy and paste work; the cursor moves (not the number pad's keys) |
+| 11.10 | **Shortcuts** page: Desktop, Switch app | Win+D shows the desktop; Alt+Tab goes to the last window |
+| 11.11 | **Media** page | Volume shows the Windows volume flyout; play/pause controls the player |
+| 11.12 | A custom **Ctrl+]** button on a non-US layout (German: AltGr+9 types `]`) | It sends what that layout needs for `]` |
+| 11.13 | Open Task Manager (it runs as administrator) and try to click in it | Nothing happens, and the log says Windows blocked it. Everything else still works |
+
 ## What the V-items are
 
 From `SPEC.md` §12, plus one:
@@ -149,4 +191,4 @@ From `SPEC.md` §12, plus one:
 | V-2 | 4.7 | Use the keyboard frame from `UIKeyboardWillChangeFrameNotification` in `crates/ios` |
 | V-5 | 9.3 | Developer ID signing (`macos/README.md` §2) |
 | V-6 | 3.1 | Tune the send rate and the acceleration curve (`remote-core::gesture`) |
-| V-7 | 2.2 | The preview's frame: `crates/ios/src/scanner.rs` gets the finder's rectangle in window points |
+| V-7 | 2.2, 10.2 | The preview's frame: `crates/ios/src/scanner.rs` (points) and `Scanner.java` (logical × density) get the finder's rectangle |
