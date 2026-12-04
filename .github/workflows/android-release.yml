@@ -1,9 +1,11 @@
-# Builds the Android APK on release, or on a manual run with a release
-# tag, and attaches it to the release once the checks have passed,
-# signed with the release key. A dry run (any other "tag") leaves an
-# unsigned APK as a workflow artifact. Adapted from baucord's.
+# Builds the Android APK and app bundle on release, or on a manual run
+# with a release tag. Once the checks have passed, both signed with the
+# release key: the APK is attached to the release and the bundle goes to
+# Google Play's internal testing (when its service account is set). A
+# dry run (any other "tag") leaves both unsigned, as workflow artifacts.
 # Secrets: REMOTOUCH_KEYSTORE_BASE64, REMOTOUCH_KEYSTORE_PASSWORD,
-#          REMOTOUCH_KEY_PASSWORD (android/README.md §5).
+#          REMOTOUCH_KEY_PASSWORD (android/README.md §5);
+#          PLAY_SERVICE_ACCOUNT_JSON (§6; without it nothing goes to Play).
 name: android-release
 
 on:
@@ -39,6 +41,7 @@ jobs:
       # "1" when the release key signed the APK (a release tag's build).
       signed: ${{ steps.apk.outputs.signed }}
       apk: ${{ steps.apk.outputs.name }}
+      aab: ${{ steps.apk.outputs.aab }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -99,16 +102,18 @@ jobs:
         with:
           tool: cargo-ndk@4.1.2
 
-      - name: Build release APK (arm64-v8a)
+      # One Gradle run, one cargo build: the APK for the release and the
+      # app bundle (.aab) Google Play takes.
+      - name: Build release APK and app bundle (arm64-v8a)
         working-directory: android
         run: |
           set -eux
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease \
+          ./gradlew --no-daemon assembleRelease bundleRelease \
             -PcargoTargets=arm64-v8a \
             -PremotouchVersionCode="${{ github.run_number }}" \
             -PremotouchVersionName="${TAG#v}"
-          ls -la app/build/outputs/apk/release/
+          ls -la app/build/outputs/apk/release/ app/build/outputs/bundle/release/
 
       - name: Check 16 KB page alignment
         run: |
@@ -120,7 +125,7 @@ jobs:
             echo "a LOAD segment is not 16 KB aligned"; exit 1
           fi
 
-      - name: Sign APK
+      - name: Sign APK and app bundle
         id: apk
         env:
           RELEASE_KS_B64: ${{ secrets.REMOTOUCH_KEYSTORE_BASE64 }}
@@ -145,13 +150,24 @@ jobs:
               --v4-signing-enabled false --out "$APK" aligned.apk
             "$BT/apksigner" verify --print-certs "$APK" \
               | awk '/certificate SHA-256 digest/ { d = toupper($NF); gsub(/../, "&:", d); sub(/:$/, "", d); print "release key SHA-256: " d }'
+            # The bundle is signed with the same key: Play keeps it as the
+            # upload key and signs what it serves with the app signing key.
+            AAB="remotouch-${TAG}-android.aab"
+            cp android/app/build/outputs/bundle/release/app-release.aab "$AAB"
+            jarsigner -keystore "$KS" -storepass:env RELEASE_KS_PASS -keypass:env RELEASE_KEY_PASS \
+              -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" "$KEY_ALIAS" >/dev/null
+            # Plain -verify passes an unsigned file too: look for the verdict.
+            jarsigner -verify "$AAB" | grep -q "jar verified"
             echo "signed=1" >> "$GITHUB_OUTPUT"
           else
             APK="remotouch-${TAG}-android-arm64-unsigned.apk"
             cp aligned.apk "$APK"
-            echo "::warning::no release key, or not a release tag: the APK is unsigned (artifact only)"
+            AAB="remotouch-${TAG}-android-unsigned.aab"
+            cp android/app/build/outputs/bundle/release/app-release.aab "$AAB"
+            echo "::warning::no release key, or not a release tag: the APK and bundle are unsigned (artifacts only)"
             echo "signed=" >> "$GITHUB_OUTPUT"
           fi
+          echo "aab=$AAB" >> "$GITHUB_OUTPUT"
           rm -f aligned.apk
           "$BT/zipalign" -c -P 16 4 "$APK"
           echo "name=$APK" >> "$GITHUB_OUTPUT"
@@ -162,6 +178,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload app bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.aab }}
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -187,4 +211,51 @@ jobs:
       - name: Attach APK to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+        # A tag with no release yet (the first bundle for Google Play):
+        # the signed APK stays a workflow artifact.
+        run: |
+          set -eu
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::no GitHub release $TAG: the signed APK is a workflow artifact only"
+            exit 0
+          fi
+          gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+
+  # The signed bundle to Google Play's internal testing, once the checks
+  # passed. Play takes the first bundle of a new app from Play Console
+  # only (android/README.md §6); after that, every release lands here.
+  # versionCode is the run number, so a rebuilt tag is a new version.
+  play:
+    needs: [android, check]
+    if: ${{ needs.android.outputs.signed == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      AAB: ${{ needs.android.outputs.aab }}
+      # Secrets can't be tested in an `if:`; this env copy can.
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Check for the Play service account
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set: nothing sent to Google Play (the signed bundle is a workflow artifact)"
+          fi
+      - name: Download the signed bundle
+        if: ${{ env.PLAY_JSON != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.AAB }}
+          path: .
+      - name: Upload to internal testing
+        if: ${{ env.PLAY_JSON != '' }}
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.remotouch.app
+          releaseFiles: ${{ env.AAB }}
+          releaseName: ${{ env.TAG }}
+          track: internal
+          status: completed
