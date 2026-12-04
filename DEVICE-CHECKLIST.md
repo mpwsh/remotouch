@@ -164,7 +164,8 @@ has the build; `adb logcat -s remotouch` is the log.
 | 10.6 | Back on the computer list | The app goes to the background; opening it again shows the list, still running |
 | 10.7 | Keyboard button, type with Gboard (or the phone's keyboard) | Each key reaches the Mac once; no suggestions or autocorrect *(V-1 for Android)* |
 | 10.7b | Type a few words, then hold Gboard's delete key | Delete repeats on the computer, past what you typed, until you let go; the echo over the pad shrinks with it |
-| 10.8 | With the keyboard up, Back | The keyboard closes, and the strip goes back to its tabs |
+| 10.7c | Tap the keyboard button once, ten times over, upright and on its side; with the keys hidden, the floating bubble too | The keyboard opens on the first tap every time and stays up *(0.1.1: it closed again at once)* |
+| 10.8 | With the keyboard up, Back | The keyboard closes, and within half a second the strip goes back to its tabs |
 | 10.9 | Tap and long-press on the pad | A light tap and a stronger buzz, if touch vibration is on in the phone's settings |
 | 10.10 | Leave the remote open past the screen timeout | The screen stays on |
 | 10.11 | Turn the phone on its side; on the scanner too | As in §8b; the camera stays upright |

@@ -360,13 +360,29 @@ component KeysStrip inherits Rectangle {
     changed covered => {
         if self.covered { root.hide-keyboard(); }
     }
-    changed typing => { Actions.typing-changed(self.typing); }
+    changed typing => {
+        if !self.typing { self.keyboard-seen = false; }
+        Actions.typing-changed(self.typing);
+    }
     // Android's Back hides the keyboard without taking focus away: the
     // strip goes back to its pages with it. (Not on iOS, where the
     // keyboard can blink out during a rotation.)
+    //
+    // Only once the keyboard has been on screen and then stayed gone a
+    // moment. While it slides up, Android reports its height every
+    // frame, often the full height first and then from 0 upward; taking
+    // the focus at that 0 shut the keyboard the moment it opened (0.1.1).
+    property <bool> keyboard-seen;
     changed keyboard-up => {
-        if Phone.system-hides-keyboard && !self.keyboard-up && field.has-focus {
-            field.clear-focus();
+        if self.keyboard-up && field.has-focus { self.keyboard-seen = true; }
+    }
+    property <bool> keyboard-gone: Phone.system-hides-keyboard && root.keyboard-seen
+        && !root.keyboard-up && field.has-focus;
+    Timer {
+        interval: 400ms;
+        running: root.keyboard-gone;
+        triggered => {
+            if root.keyboard-gone { field.clear-focus(); }
         }
     }
     // Turned while typing: iOS keeps the keyboard in the old
