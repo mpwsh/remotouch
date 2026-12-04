@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.0 — first drop (unreleased)
+## 0.1.1
+
+- Fixed (Android): the keyboard button often brought the keyboard up
+  and closed it again at once, so it took several taps. While the
+  keyboard slides in, Android can report it as gone for a moment;
+  the app took that for Back closing it. It now waits until the
+  keyboard has been up and then stays down before treating it as
+  closed.
+
+## 0.1.0 — first release
 
 A new look, after the Nokia N9:
 
