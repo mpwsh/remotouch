@@ -105,12 +105,15 @@ The first time **Add computer** opens, Android asks for the camera.
 
 ## 5. Signed releases
 
-`.github/workflows/android-release.yml` builds the APK when a GitHub
-Release is **published** (arm64), signs it with the release key and
-attaches it to the release as `remotouch-<tag>-android-arm64.apk`, once
-the PR checks have passed on the tagged commit. *Run workflow* with a
+`.github/workflows/android-release.yml` builds the APK and the app
+bundle when a GitHub Release is **published** (arm64), signs both with
+the release key and, once the PR checks have passed on the tagged
+commit, attaches the APK to the release as
+`remotouch-<tag>-android-arm64.apk` and sends the bundle to Google
+Play's internal testing (§6). *Run workflow* with a
 release tag rebuilds and re-attaches that release's APK; with anything
-else it is a dry run whose unsigned APK is a workflow artifact.
+else it is a dry run whose unsigned APK and bundle are workflow
+artifacts.
 
 Once, make the release key (keep an offline backup: an installed app
 only updates from an APK signed with the same key):
@@ -124,7 +127,7 @@ Repository secrets (*Settings → Secrets and variables → Actions*):
 
 | secret | value |
 |---|---|
-| `REMOTOUCH_KEYSTORE_BASE64` | `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\remotouch-release.jks")) \| Set-Clipboard`, then paste |
+| `REMOTOUCH_KEYSTORE_BASE64` | `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\remotouch-release.jks")) \| Set-Clipboard`, then paste (macOS: `base64 -i remotouch-release.jks \| tr -d '\n' \| gh secret set REMOTOUCH_KEYSTORE_BASE64`) |
 | `REMOTOUCH_KEYSTORE_PASSWORD` | its password |
 | `REMOTOUCH_KEY_PASSWORD` | the key's password (empty: the keystore's) |
 
@@ -146,7 +149,44 @@ A debug APK and a release APK are signed with different keys: switching
 between them on one phone needs `adb uninstall dev.remotouch.app` first,
 which forgets the paired computers.
 
-## 6. Knobs
+## 6. Google Play (internal testing)
+
+The app is `dev.remotouch.app`. Play takes app bundles only, and the
+first bundle of a new app from Play Console only; after that the
+workflow's `play` job sends every release's bundle to the internal
+testing track.
+
+Once:
+
+1. Set the release key's secrets (§5), then publish a release (or *Run
+   workflow* with a release tag). With no `PLAY_SERVICE_ACCOUNT_JSON`
+   yet, the `play` job only says so; download the signed
+   `remotouch-<tag>-android.aab` from the run's artifacts.
+2. Play Console → **Create app**: name, default language, *App*, *Free*,
+   accept the declarations.
+3. **Test and release → Testing → Internal testing → Create new
+   release**. Play App Signing: keep *Google-generated key*. Our key
+   then becomes the **upload key**: Play checks it and signs what it
+   serves with its own. (So a phone with the GitHub APK and one with
+   the Play build hold differently signed apps: switching between them
+   means uninstalling, which forgets the paired computers.) Upload the
+   `.aab`, save, review, **Start rollout to Internal testing**. Play
+   lists any declarations it still wants on the app's dashboard.
+4. **Testers**: add an email list, copy the opt-in link to the phones.
+5. The service account (Google Cloud → IAM → Service accounts; one
+   already used for another app does): Play Console → **Users and
+   permissions → Invite new users** → its email → *App permissions* →
+   this app → *Release apps to testing tracks*. In Google Cloud, the
+   project needs the *Google Play Android Developer API* enabled; make
+   a JSON key for the account (Keys → Add key → JSON) and set it:
+   `gh secret set PLAY_SERVICE_ACCOUNT_JSON < key.json`, then delete
+   the file.
+
+From then on a published release reaches internal testing by itself.
+`versionCode` is the workflow's run number, which only grows; a bundle
+built elsewhere with a higher code would make CI's be refused.
+
+## 7. Knobs
 
 | property | default | meaning |
 |---|---|---|
@@ -154,7 +194,7 @@ which forgets the paired computers.
 | `-PremotouchVersionCode=` | 1 (`run.ps1`: what the phone has) | the release workflow's run number |
 | `-PremotouchVersionName=` | the workspace version | the release tag without its `v` |
 
-## 7. What is here
+## 8. What is here
 
 ```
 app/build.gradle.kts          the APK: cargo-ndk, signing, CameraX + ML Kit, the launcher icon

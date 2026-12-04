@@ -1,15 +1,17 @@
-# remotouch for macOS: the app and its disk image
+# remotouch for macOS: the app, its disk image and zip
 
 On a Mac the computer app ships as **`remotouch.app`**: one universal
 bundle (Apple silicon and Intel) in a disk image,
 `remotouch-v<version>-macos.dmg`, which opens to the app and an
-Applications shortcut to drag it onto. Adapted from baucord's `macos/`.
+Applications shortcut to drag it onto, and the same app in
+`remotouch-v<version>-macos.zip` for those who'd rather unzip it. Both
+are signed and notarized, with the ticket stapled to the app.
 
 | File | What | Used by |
 |---|---|---|
 | `Info.plist` | the bundle's Info.plist; `package.sh` writes the version in | — |
 | `Resources/*.lproj` | the Local Network prompt in each language | — |
-| `package.sh` | binaries → `remotouch.app` → the `.dmg`; signs and notarizes | `release.yml`, job `macos-app` |
+| `package.sh` | binaries → `remotouch.app` → the `.zip` and the `.dmg`; signs and notarizes | `release.yml`, job `macos-app` |
 
 Settings and the computer's identity live in
 `~/Library/Application Support/remotouch` (`devices.json`,

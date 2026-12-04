@@ -12,6 +12,10 @@ A new look, after the Nokia N9:
   colour and a strength; the app keeps it dark enough for white text.
 - Back is at the top left of every page, beside the title; the page's
   actions (add, Settings) at the top right.
+- macOS releases ship `remotouch.app` in a zip next to the disk image,
+  in place of the bare binaries, which macOS wouldn't open.
+- Android releases also build an app bundle and send it to Google
+  Play's internal testing (android/README.md §6).
 - With the keys hidden, the keyboard button floats over the pad as a
   bubble you can drag anywhere; it stays where you put it.
 - Settings is a page of its own, behind the gear. Holding a computer

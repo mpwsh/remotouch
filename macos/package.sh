@@ -1,9 +1,11 @@
 #!/bin/bash
 # Builds remotouch.app — one universal bundle from the two release
-# binaries — and its disk image (macos/README.md):
+# binaries — and the two downloads of it (macos/README.md):
 #
 #   remotouch-v<version>-macos.dmg   the app and an Applications
 #                                    shortcut to drag it onto
+#   remotouch-v<version>-macos.zip   the app alone, for those who'd
+#                                    rather not open a disk image
 #
 # Usage: macos/package.sh VERSION ARM64_BINARY INTEL_BINARY OUT_DIR
 #
@@ -149,6 +151,13 @@ if [ "$NOTARIZE" = 1 ]; then
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
 fi
+
+# ── The zip ─────────────────────────────────────────────────────────────
+# The app as notarized: its ticket is stapled inside, so it opens even
+# offline. (A zip can't carry a ticket of its own, and needs none.)
+ZIP="$OUT_DIR/remotouch-v$VERSION-macos.zip"
+rm -f "$ZIP"
+zip_app "$ZIP"
 
 # ── The disk image ────────────────────────────────────────────────────
 DMG="$OUT_DIR/remotouch-v$VERSION-macos.dmg"

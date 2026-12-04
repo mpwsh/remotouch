@@ -77,15 +77,19 @@ Once, in the Developer Program:
    id `dev.remotouch.app` (or yours, then add a repository *variable*
    `IOS_BUNDLE_ID`).
 2. App Store Connect → Apps → **+** → New App with that bundle id.
-3. An *Apple Distribution* certificate (Xcode → Settings → Accounts →
-   Manage Certificates → **+**), exported from Keychain Access as a
-   `.p12` with a password.
+3. An *Apple Distribution* certificate, exported from Keychain Access
+   (My Certificates, with its private key) as a `.p12` with a password.
+   Certificates belong to the team, not the app: one another app of the
+   team already uses is the one to take (a team may only have a few).
+   None yet: Xcode → Settings → Accounts → Manage Certificates → **+**.
 4. developer.apple.com → Profiles → **+** → *App Store Connect* → the
    app id → that certificate → download the `.mobileprovision`.
 5. App Store Connect → Users and Access → Integrations → App Store
    Connect API → **+** (App Manager) → download the `.p8`; note its Key
-   ID and the Issuer ID.
-6. Repository secrets:
+   ID (its row in that list) and the Issuer ID (above the list).
+6. Repository secrets (with the GitHub CLI, from the clone:
+   `… | gh secret set NAME`, or paste in Settings → Secrets and
+   variables → Actions):
    ```sh
    base64 < distribution.p12 | tr -d "\n" | pbcopy              # IOS_CERTIFICATE_P12_BASE64
                                                                # IOS_CERTIFICATE_PASSWORD

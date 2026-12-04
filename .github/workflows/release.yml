@@ -122,8 +122,10 @@ jobs:
         id: version
         run: echo "version=$(awk -F'"' '/^version = "/ { print $2; exit }' Cargo.toml)" >> "$GITHUB_OUTPUT"
 
-      - name: Package zip (Linux, macOS)
-        if: runner.os != 'Windows' && env.PUBLISH_TAG != ''
+      # macOS ships remotouch.app instead (macos-app): a bare binary
+      # downloaded from the web is one macOS won't open.
+      - name: Package zip (Linux)
+        if: runner.os == 'Linux' && env.PUBLISH_TAG != ''
         run: |
           mkdir -p staging
           cp target/${{ matrix.target }}/deploy/remotouch staging/remotouch
@@ -140,7 +142,7 @@ jobs:
           Compress-Archive -Path remotouch.exe -DestinationPath ..\remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}.zip
 
       - name: Upload zip artifact
-        if: env.PUBLISH_TAG != ''
+        if: runner.os != 'macOS' && env.PUBLISH_TAG != ''
         uses: actions/upload-artifact@v7
         with:
           name: remotouch-v${{ steps.version.outputs.version }}-${{ matrix.suffix }}
@@ -245,12 +247,14 @@ jobs:
           NOTARIZE="$NOTARIZE" bash macos/package.sh "${{ steps.version.outputs.version }}" \
             bins/macos-bin-macos-arm64/remotouch bins/macos-bin-macos-intel/remotouch out
 
-      - name: Upload the disk image (release)
+      - name: Upload the disk image and the zip (release)
         if: env.PUBLISH_TAG != ''
         uses: actions/upload-artifact@v7
         with:
           name: remotouch-v${{ steps.version.outputs.version }}-macos
-          path: out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+          path: |
+            out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+            out/remotouch-v${{ steps.version.outputs.version }}-macos.zip
           if-no-files-found: error
 
       - name: Upload the disk image to try (push, dry run)
@@ -258,7 +262,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: macos-dmg-${{ github.sha }}
-          path: out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+          path: |
+            out/remotouch-v${{ steps.version.outputs.version }}-macos.dmg
+            out/remotouch-v${{ steps.version.outputs.version }}-macos.zip
           retention-days: 7
           if-no-files-found: error
 
